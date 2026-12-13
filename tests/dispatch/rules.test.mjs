@@ -11,6 +11,7 @@ test('a load must be sealed before dispatch and cannot be cancelled after dispat
   assert.throws(() => shipmentTransition('open', 'dispatch', 1), { code: 'INVALID_SHIPMENT_STATE' });
   assert.throws(() => shipmentTransition('dispatched', 'cancel', 1), { code: 'INVALID_SHIPMENT_STATE' });
   assert.throws(() => shipmentTransition('open', 'seal', 0), { code: 'EMPTY_MANIFEST' });
+  assert.throws(() => shipmentTransition('open', ['seal'], 0), { code: 'INVALID_SHIPMENT_ACTION' });
   assert.throws(() => shipmentTransition('open', '__proto__', 1), { code: 'INVALID_SHIPMENT_ACTION' });
 });
 

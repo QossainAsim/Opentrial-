@@ -14,7 +14,7 @@ const states = {
 };
 
 export function shipmentTransition(status, action, itemCount) {
-  if (!Object.hasOwn(states, action)) {
+  if (typeof action !== 'string' || !Object.hasOwn(states, action)) {
     throw new DispatchError(422, 'INVALID_SHIPMENT_ACTION', 'Choose seal, dispatch or cancel.');
   }
   const { from, next } = states[action];
