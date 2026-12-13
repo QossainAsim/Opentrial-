@@ -13,6 +13,7 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 | Date | Task and what changed | Status | Verification or blocker | PR or branch |
 |---|---|---|---|---|
 | 2026-12-13 | Set the 20-day dispatch, release and viva milestones. | Ready for review | Checked ownership and the presentation dates against the handoff. | `feat/loading-dispatch` |
+| 2026-12-13 | Added the shipment and manifest migration plus lifecycle and quantity rules. | Ready for review | Dispatch rule tests pass. | `feat/loading-dispatch` |
 
 **Daily summary template.** `YYYY-MM-DD — __ meaningful commits authored. Next step or blocker: __.`
 
