@@ -23,4 +23,6 @@ npm test --prefix tests/dispatch
 
 Use a PostgreSQL test database and a test user with permission to create a disposable schema. Every integration test creates its own schema and drops that specific schema afterwards. Without `ORDERTRAIL_TEST_DATABASE_URL`, the rule tests run and the PostgreSQL cases report as skipped.
 
+GitHub Actions runs the same checks with a PostgreSQL 16 service for the dispatch branch and relevant pull requests. Fold this job into the shared pipeline once the team’s reusable check is ready. [PostgreSQL service containers in GitHub Actions](https://docs.github.com/en/actions/tutorials/use-containerized-services/create-postgresql-service-containers)
+
 Next wire the HTTP routes, dispatch role checks and the shared request-key handling, then add the manifest and shipment board. The service alone does not publish a running application.

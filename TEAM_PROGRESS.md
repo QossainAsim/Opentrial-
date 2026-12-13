@@ -15,6 +15,9 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 | 2026-12-13 | Set the 20-day dispatch, release and viva milestones. | Ready for review | Checked ownership and the presentation dates against the handoff. | `feat/loading-dispatch` |
 | 2026-12-13 | Added the shipment and manifest migration plus lifecycle and quantity rules. | Ready for review | Dispatch rule tests pass. | `feat/loading-dispatch` |
 | 2026-12-13 | Implemented transactional manifests, partial dispatch, cancellation and audit events. | Ready for review | Six checks pass against PostgreSQL 16, including a two-truck lock race. | `feat/loading-dispatch` |
+| 2026-12-13 | Wired the dispatch suite into GitHub Actions with a PostgreSQL service. | Ready for review | Local suite passed. Hosted run starts on push. | `feat/loading-dispatch` |
+
+**Daily summary.** 2026-12-13. Four work commits. Next step is wiring authenticated HTTP routes and the manifest UI to the shared app.
 
 **Daily summary template.** `YYYY-MM-DD — __ meaningful commits authored. Next step or blocker: __.`
 
