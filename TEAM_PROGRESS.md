@@ -23,6 +23,7 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 | Date | Task and what changed | Status | Verification or blocker | PR or branch |
 |---|---|---|---|---|
 | 2026-12-13 | Sandbox: added order input validation and unit tests | Ready for review | 4 unit tests passed. API, auth and PostgreSQL integration pending. | feat/customer-orders |
+| 2026-12-14 | Sandbox: added order submission and retry handling behind a transaction interface | Ready for review | 10 tests passed with an in-memory test adapter. HTTP and PostgreSQL integration pending. | feat/customer-orders |
 
 **Daily summary template.** `YYYY-MM-DD — __ meaningful commits authored. Next step or blocker: __.`
 
