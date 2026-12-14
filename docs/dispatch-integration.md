@@ -1,0 +1,28 @@
+# Dispatch service integration
+
+Use `createDispatchService({ pool, appendOrderEvent })` in `apps/api/src/dispatch/service.mjs`. The service uses a `pg.Pool`-compatible pool. Route handlers will supply the authenticated dispatch user and map `DispatchError` to the shared API error response. This slice is deliberately a service boundary so it can integrate with the team's shared route, auth and retry handling.
+
+| Service method | Intended route |
+|---|---|
+| `list(orderId)` | `GET /api/shipments?orderId={id}` |
+| `open(actorId, { orderId, truckCode, destination })` | `POST /api/shipments` |
+| `replaceManifest(actorId, shipmentId, items)` | `PUT /api/shipments/{shipmentId}/items` |
+| `transition(actorId, shipmentId, action)` | `POST /api/shipments/{shipmentId}/transition` |
+
+The dispatch migration depends on `orders(id, status)` and `order_items(id, order_id)`. Availability reads `production_batches(id, order_item_id)` and `production_output(batch_id, accepted_qty)`. Confirm the final migration names and run order with Usman. When adjusting accepted output, production must take the same order-item lock before writing, in the same transaction. Dispatch locks its shipment first, then all affected order items in ascending ID order. [PostgreSQL row-level locks](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS)
+
+The event writer receives the existing transaction client and `{ orderId, actorId, type, visibility, details }`. Use that client for the event insert so a shipment and its timeline change commit together. Filter public event fields at the API boundary. Public departure events carry the shipment reference, quantities and departure time. Keep truck code and destination on the staff response.
+
+## Run the dispatch checks
+
+```powershell
+npm ci --prefix tests/dispatch
+$env:ORDERTRAIL_TEST_DATABASE_URL = 'postgresql://ordertrail_test:your_local_password@localhost:5432/ordertrail_test'
+npm test --prefix tests/dispatch
+```
+
+Use a PostgreSQL test database and a test user with permission to create a disposable schema. Every integration test creates its own schema and drops that specific schema afterwards. Without `ORDERTRAIL_TEST_DATABASE_URL`, the rule tests run and the PostgreSQL cases report as skipped.
+
+GitHub Actions runs the same checks with a PostgreSQL 16 service for the dispatch branch and relevant pull requests. Fold this job into the shared pipeline once the team’s reusable check is ready. [PostgreSQL service containers in GitHub Actions](https://docs.github.com/en/actions/tutorials/use-containerized-services/create-postgresql-service-containers)
+
+Next wire the HTTP routes, dispatch role checks and the shared request-key handling, then add the manifest and shipment board. The service alone does not publish a running application.
