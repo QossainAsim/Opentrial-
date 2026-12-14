@@ -1,0 +1,29 @@
+name: Integration checks
+
+on:
+  push:
+    branches: [integration, main]
+  pull_request:
+    branches: [integration, main]
+
+permissions:
+  contents: read
+
+jobs:
+  customer-orders:
+    name: Customer order validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: node --test apps/api/src/orders/order-input.test.mjs
+
+  loading-dispatch:
+    name: Loading and dispatch
+    uses: ./.github/workflows/dispatch-checks.yml

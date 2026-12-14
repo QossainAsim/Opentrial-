@@ -2,7 +2,7 @@
 
 Keep this file at the root of the shared GitHub repository as `TEAM_PROGRESS.md`. It is the team’s record of what was built, what passed, and what needs attention before the viva.
 
-For each meaningful work commit, add or update a row in your section and include the file in the same commit. Push your branch so teammates can see the update in GitHub. Add the PR link when it is available. Use the open PR’s **Files changed** and **Commits** tabs to follow current work. The copy on `main` shows merged work.
+For each meaningful work commit, add or update a row in your section and include the file in the same commit. Push your branch so teammates can see the update in GitHub. Add the PR link when it is available. Use the open PR’s **Files changed** and **Commits** tabs to follow current work. The copy on `integration` shows work merged for testing. `main` shows released work.
 
 Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verification column, give the test name and result or describe the check still pending. Update only your own section unless a teammate asks you to resolve a conflict together. Count actual commits in your daily summary. Keep passwords, tokens, and real customer information out of the log.
 
@@ -18,6 +18,7 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 | 2026-12-13 | Wired the dispatch suite into GitHub Actions with a PostgreSQL service. | Ready for review | Local suite passed. Hosted run starts on push. | `feat/loading-dispatch` |
 | 2026-12-13 | Moved the database port lookup into the GitHub Actions test step. | Ready for review | [Hosted PostgreSQL checks passed.](https://github.com/QossainAsim/Opentrial-/actions/runs/49097479379) | `feat/loading-dispatch` |
 | 2026-12-13 | Enforced text actions for shipment transitions. | Ready for review | Regression test rejects array input and preserves the empty-manifest check. | `feat/loading-dispatch` |
+| 2026-12-14 | Joined the customer-order validation and loading-dispatch branches in `integration`. Added shared checks and a guide for future feature PRs. | Ready for review | Six local unit checks passed. GitHub Actions also runs the PostgreSQL dispatch suite. | `integration` |
 
 **Daily summary.** 2026-12-13. Six work commits. Next step is wiring authenticated HTTP routes and the manifest UI to the shared app.
 

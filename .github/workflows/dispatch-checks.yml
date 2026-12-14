@@ -1,15 +1,9 @@
 name: Dispatch checks
 
 on:
+  workflow_call:
   push:
     branches: [feat/loading-dispatch]
-  pull_request:
-    branches: [main]
-    paths:
-      - 'apps/api/src/dispatch/**'
-      - 'db/migrations/030_dispatch.sql'
-      - 'tests/dispatch/**'
-      - '.github/workflows/dispatch-checks.yml'
 
 permissions:
   contents: read
