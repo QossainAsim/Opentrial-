@@ -40,6 +40,6 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 
 | Date | Task and what changed | Status | Verification or blocker | PR or branch |
 |---|---|---|---|---|
-| YYYY-MM-DD | Add first work entry here | — | — | — |
+| 2026-12-14 | Added PostgreSQL Compose service, named volume, health check and .env.example. | In progress | `docker compose ps` shows db healthy. | `feat/production` |
 
 **Daily summary template.** `YYYY-MM-DD — __ meaningful commits authored. Next step or blocker: __.`
