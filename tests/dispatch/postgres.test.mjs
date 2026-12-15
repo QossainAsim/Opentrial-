@@ -5,6 +5,7 @@ import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
 import { createDispatchService } from '../../apps/api/src/dispatch/service.mjs';
+import { createDispatchHandler } from '../../apps/api/src/dispatch/http.mjs';
 
 const url = process.env.ORDERTRAIL_TEST_DATABASE_URL;
 const postgres = { skip: url ? false : 'Set ORDERTRAIL_TEST_DATABASE_URL to run the PostgreSQL tests.' };
@@ -121,6 +122,31 @@ test('concurrent retries return the same shipment and conflicting reuse is rejec
   assert.equal((await service.list(order)).length, 1);
   assert.equal((await pool.query("SELECT * FROM order_events WHERE type = 'SHIPMENT_OPENED'")).rowCount, 1);
   await assert.rejects(open('TRK-2', 'create-load'), { status: 409, code: 'IDEMPOTENCY_KEY_REUSED' });
+});
+
+test('the shipment HTTP flow preserves an idempotent departure in PostgreSQL', postgres, async (t) => {
+  const { pool, service, actor, order, item } = await fixture(t);
+  const handler = createDispatchHandler(service);
+  const call = (method, path, key, input) => handler(new Request(`https://ordertrail.example${path}`, {
+    method, headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(input),
+  }), { id: actor, role: 'dispatch' });
+  const open = await call('POST', '/api/shipments', 'open', { orderId: order, truckCode: 'TRK-1', destination: 'Demo' });
+  assert.equal(open.status, 201);
+  const load = await open.json();
+  const items = `/api/shipments/${load.id}/items`;
+  const transition = `/api/shipments/${load.id}/transition`;
+  assert.equal((await call('PUT', items, 'quantity', { items: [{ orderItemId: item, quantity: 65 }] })).status, 409);
+  assert.equal((await call('PUT', items, 'quantity', { items: [{ orderItemId: item, quantity: 50 }] })).status, 200);
+  assert.equal((await call('POST', transition, 'seal', { action: 'seal' })).status, 200);
+  const departure = await call('POST', transition, 'depart', { action: 'dispatch' });
+  const retry = await call('POST', transition, 'depart', { action: 'dispatch' });
+  assert.equal(departure.status, 200);
+  assert.equal(retry.status, 200);
+  const result = await departure.json();
+  assert.deepEqual(await retry.json(), result);
+  assert.equal(result.status, 'dispatched');
+  assert.equal(result.items[0].quantity, 50);
+  assert.equal((await pool.query("SELECT * FROM order_events WHERE type = 'SHIPMENT_DISPATCHED'")).rowCount, 1);
 });
 
 async function waitForAllocations(pool, schema) {
