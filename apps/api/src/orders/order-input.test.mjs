@@ -17,8 +17,9 @@ test('rejects duplicate product IDs regardless of case', () => {
   assert.ok(result.fields['items.1.productId']);
 });
 
-test('rejects zero, fractional, string, and unsafe quantities', () => {
-  for (const qty of [0, -1, 1.5, '100', Number.MAX_SAFE_INTEGER + 1]) {
+test('accepts the PostgreSQL integer boundary and rejects invalid or overflowing quantities', () => {
+  assert.equal(validateOrderInput({ ...valid, items: [{ productId: chairs, orderedQty: 2147483647 }] }).ok, true);
+  for (const qty of [0, -1, 1.5, '100', 2147483648, Number.MAX_SAFE_INTEGER + 1]) {
     const result = validateOrderInput({ ...valid, items: [{ productId: chairs, orderedQty: qty }] });
     assert.ok(result.fields['items.0.orderedQty']);
   }

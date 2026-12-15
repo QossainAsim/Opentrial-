@@ -19,6 +19,8 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 | 2026-12-13 | Moved the database port lookup into the GitHub Actions test step. | Ready for review | [Hosted PostgreSQL checks passed.](https://github.com/QossainAsim/Opentrial-/actions/runs/49097479379) | `feat/loading-dispatch` |
 | 2026-12-13 | Enforced text actions for shipment transitions. | Ready for review | Regression test rejects array input and preserves the empty-manifest check. | `feat/loading-dispatch` |
 | 2026-12-14 | Joined the customer-order validation and loading-dispatch branches in `integration`. Added shared checks and a guide for future feature PRs. | Ready for review | Six local unit checks passed. GitHub Actions also runs the PostgreSQL dispatch suite. | `integration` |
+| 2026-12-15 | Reviewed the production Compose setup and added a hosted database health and SQL check. | Merged | Compose reached healthy status and answered a SQL query on GitHub Actions. | PR #1 |
+| 2026-12-15 | Aligned the submission event with public timeline visibility and checked quantities fit PostgreSQL integers. | Merged | All ten order tests passed. | PR #2 |
 | 2026-12-15 | Added the dispatch HTTP adapter and PostgreSQL request replay handling. | Ready for review | Nine dispatch checks passed with PostgreSQL 16, including concurrent replay and rollback. | `feat/loading-dispatch` |
 | 2026-12-15 | Exercised a truck departure through the HTTP adapter backed by PostgreSQL. | Ready for review | Ten dispatch checks passed. The HTTP test rejects over-allocation and replays a departure without a second event. | `feat/loading-dispatch` |
 
@@ -33,6 +35,7 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 | Date | Task and what changed | Status | Verification or blocker | PR or branch |
 |---|---|---|---|---|
 | 2026-12-13 | Sandbox: added order input validation and unit tests | Ready for review | 4 unit tests passed. API, auth and PostgreSQL integration pending. | feat/customer-orders |
+| 2026-12-14 | Sandbox: added order submission and retry handling behind a transaction interface | Ready for review | 10 tests passed with an in-memory test adapter. HTTP and PostgreSQL integration pending. | feat/customer-orders |
 
 **Daily summary template.** `YYYY-MM-DD — __ meaningful commits authored. Next step or blocker: __.`
 
@@ -42,6 +45,6 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 
 | Date | Task and what changed | Status | Verification or blocker | PR or branch |
 |---|---|---|---|---|
-| YYYY-MM-DD | Add first work entry here | — | — | — |
+| 2026-12-14 | Added PostgreSQL Compose service, named volume, health check and .env.example. | In progress | `docker compose ps` shows db healthy. | `feat/production` |
 
 **Daily summary template.** `YYYY-MM-DD — __ meaningful commits authored. Next step or blocker: __.`
