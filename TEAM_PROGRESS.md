@@ -23,6 +23,7 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 | 2026-12-15 | Aligned the submission event with public timeline visibility and checked quantities fit PostgreSQL integers. | Merged | All ten order tests passed. | PR #2 |
 | 2026-12-15 | Added the dispatch HTTP adapter and PostgreSQL request replay handling. | Ready for review | Nine dispatch checks passed with PostgreSQL 16, including concurrent replay and rollback. | `feat/loading-dispatch` |
 | 2026-12-15 | Exercised a truck departure through the HTTP adapter backed by PostgreSQL. | Ready for review | Ten dispatch checks passed. The HTTP test rejects over-allocation and replays a departure without a second event. | `feat/loading-dispatch` |
+| 2026-12-15 | Connected the React dispatch desk to the shipment API and added an isolated PostgreSQL preview. | Ready for review | Eleven tests and a desktop/mobile browser run passed. After a 50-chair departure, the order showed 40 to produce, 10 ready, 0 on truck, and 50 dispatched. | `feat/loading-dispatch` |
 
 **Daily summary.** 2026-12-13. Six work commits. Next step is wiring authenticated HTTP routes and the manifest UI to the shared app.
 
