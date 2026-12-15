@@ -10,4 +10,4 @@ OrderTrail is a CSC-341 semester project for tracking manufacturing orders from 
 | Production and output recording | Usman Ahmed | `feat/production` |
 | Loading, dispatch, and deployment | Qossain Awais | `feat/loading-dispatch` |
 
-Start from `main`, create your feature branch, and push changes through a pull request. Record your work in your section of [TEAM_PROGRESS.md](TEAM_PROGRESS.md). Use the shared architecture, API contract, and your implementation guide from the team handoff pack.
+Work on your feature branch and open PRs into `integration`. Use a reviewed PR from `integration` into `main` after the combined app passes its checks. Record your work in your section of [TEAM_PROGRESS.md](TEAM_PROGRESS.md). Start with the [integration workflow](docs/integration-workflow.md) and the [shared API contract](docs/API_CONTRACT.md).
