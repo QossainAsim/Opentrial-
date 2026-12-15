@@ -19,8 +19,10 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 | 2026-12-13 | Moved the database port lookup into the GitHub Actions test step. | Ready for review | [Hosted PostgreSQL checks passed.](https://github.com/QossainAsim/Opentrial-/actions/runs/49097479379) | `feat/loading-dispatch` |
 | 2026-12-13 | Enforced text actions for shipment transitions. | Ready for review | Regression test rejects array input and preserves the empty-manifest check. | `feat/loading-dispatch` |
 | 2026-12-14 | Joined the customer-order validation and loading-dispatch branches in `integration`. Added shared checks and a guide for future feature PRs. | Ready for review | Six local unit checks passed. GitHub Actions also runs the PostgreSQL dispatch suite. | `integration` |
-| 2026-12-15 | Reviewed the production Compose setup and added a hosted database health and SQL check. | Ready for review | Compose configuration validated locally. | PR #1 |
-| 2026-12-15 | Aligned the submission event with public timeline visibility and checked quantities fit PostgreSQL integers. | Ready for review | All ten order tests passed locally. | `feat/customer-orders` |
+| 2026-12-15 | Reviewed the production Compose setup and added a hosted database health and SQL check. | Merged | Compose reached healthy status and answered a SQL query on GitHub Actions. | PR #1 |
+| 2026-12-15 | Aligned the submission event with public timeline visibility and checked quantities fit PostgreSQL integers. | Merged | All ten order tests passed. | PR #2 |
+| 2026-12-15 | Added the dispatch HTTP adapter and PostgreSQL request replay handling. | Ready for review | Nine dispatch checks passed with PostgreSQL 16, including concurrent replay and rollback. | `feat/loading-dispatch` |
+| 2026-12-15 | Exercised a truck departure through the HTTP adapter backed by PostgreSQL. | Ready for review | Ten dispatch checks passed. The HTTP test rejects over-allocation and replays a departure without a second event. | `feat/loading-dispatch` |
 
 **Daily summary.** 2026-12-13. Six work commits. Next step is wiring authenticated HTTP routes and the manifest UI to the shared app.
 

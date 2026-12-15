@@ -1,6 +1,8 @@
 # Dispatch service integration
 
-Use `createDispatchService({ pool, appendOrderEvent })` in `apps/api/src/dispatch/service.mjs`. The service uses a `pg.Pool`-compatible pool. Route handlers will supply the authenticated dispatch user and map `DispatchError` to the shared API error response. This slice is deliberately a service boundary so it can integrate with the team's shared route, auth and retry handling.
+Create the service with `createDispatchService({ pool, appendOrderEvent })`. Mount `createDispatchHandler(service)` in the shared HTTP server. Call it with a Fetch `Request` and the actor from the verified session. A `null` result means the request belongs to another module. Use the application’s own exception handler for unexpected failures. The adapter applies the dispatch role check and maps expected errors to the shared API response.
+
+The adapter requires `Idempotency-Key` for writes and the service stores successful response bodies in `040_idempotency.sql`. The actor, action and key form the scope. A PostgreSQL transaction lock serializes duplicate requests. A replay with a different payload returns 409. The mutation, event and saved response commit together. Other modules may use the same table with distinct action names and a compatible locking protocol.
 
 | Service method | Intended route |
 |---|---|
@@ -25,4 +27,4 @@ Use a PostgreSQL test database and a test user with permission to create a dispo
 
 GitHub Actions runs the same checks with a PostgreSQL 16 service for the dispatch branch and relevant pull requests. Fold this job into the shared pipeline once the team’s reusable check is ready. [PostgreSQL service containers in GitHub Actions](https://docs.github.com/en/actions/tutorials/use-containerized-services/create-postgresql-service-containers)
 
-Next wire the HTTP routes, dispatch role checks and the shared request-key handling, then add the manifest and shipment board. The service alone does not publish a running application.
+Next mount the dispatch handler in the shared authenticated API and connect the manifest and shipment board. The HTTP adapter and service can be tested before the shared server is available.
