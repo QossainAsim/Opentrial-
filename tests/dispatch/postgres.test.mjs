@@ -9,6 +9,7 @@ import { createDispatchService } from '../../apps/api/src/dispatch/service.mjs';
 const url = process.env.ORDERTRAIL_TEST_DATABASE_URL;
 const postgres = { skip: url ? false : 'Set ORDERTRAIL_TEST_DATABASE_URL to run the PostgreSQL tests.' };
 const migration = await readFile(new URL('../../db/migrations/030_dispatch.sql', import.meta.url), 'utf8');
+const idempotencyMigration = await readFile(new URL('../../db/migrations/040_idempotency.sql', import.meta.url), 'utf8');
 
 async function fixture(t, { rejectEvents = false } = {}) {
   const schema = `dispatch_test_${randomUUID().replaceAll('-', '')}`;
@@ -32,6 +33,7 @@ async function fixture(t, { rejectEvents = false } = {}) {
     );
   `);
   await pool.query(migration);
+  await pool.query(idempotencyMigration);
   const [order, item, batch, actor, otherOrder, otherItem] = Array.from({ length: 6 }, () => randomUUID());
   await pool.query("INSERT INTO orders VALUES ($1, 'confirmed'), ($2, 'submitted')", [order, otherOrder]);
   await pool.query('INSERT INTO order_items VALUES ($1, $2), ($3, $4)', [item, order, otherItem, otherOrder]);
@@ -45,7 +47,7 @@ async function fixture(t, { rejectEvents = false } = {}) {
         [event.orderId, event.actorId, event.type, event.visibility, event.details]);
     },
   });
-  const open = (truckCode) => service.open(actor, { orderId: order, truckCode, destination: 'Demo receiving dock' });
+  const open = (truckCode, key) => service.open(actor, { orderId: order, truckCode, destination: 'Demo receiving dock' }, key);
   const load = (shipment, quantity) => service.replaceManifest(actor, shipment.id, [{ orderItemId: item, quantity }]);
   return { pool, schema, service, open, load, order, item, actor, otherOrder, otherItem };
 }
@@ -106,9 +108,19 @@ test('two concurrent trucks cannot book the same ready units', postgres, async (
 });
 
 test('an audit write failure rolls back the shipment', postgres, async (t) => {
-  const { service, open, order } = await fixture(t, { rejectEvents: true });
-  await assert.rejects(open('TRK-1'), /audit writer is unavailable/);
+  const { pool, service, open, order } = await fixture(t, { rejectEvents: true });
+  await assert.rejects(open('TRK-1', 'create-load'), /audit writer is unavailable/);
   assert.deepEqual(await service.list(order), []);
+  assert.equal((await pool.query('SELECT * FROM idempotency_requests')).rowCount, 0);
+});
+
+test('concurrent retries return the same shipment and conflicting reuse is rejected', postgres, async (t) => {
+  const { pool, service, open, order } = await fixture(t);
+  const [first, retry] = await Promise.all([open('TRK-1', 'create-load'), open('TRK-1', 'create-load')]);
+  assert.deepEqual(first, retry);
+  assert.equal((await service.list(order)).length, 1);
+  assert.equal((await pool.query("SELECT * FROM order_events WHERE type = 'SHIPMENT_OPENED'")).rowCount, 1);
+  await assert.rejects(open('TRK-2', 'create-load'), { status: 409, code: 'IDEMPOTENCY_KEY_REUSED' });
 });
 
 async function waitForAllocations(pool, schema) {
