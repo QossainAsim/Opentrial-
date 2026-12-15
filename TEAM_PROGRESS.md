@@ -20,6 +20,7 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 | 2026-12-13 | Enforced text actions for shipment transitions. | Ready for review | Regression test rejects array input and preserves the empty-manifest check. | `feat/loading-dispatch` |
 | 2026-12-14 | Joined the customer-order validation and loading-dispatch branches in `integration`. Added shared checks and a guide for future feature PRs. | Ready for review | Six local unit checks passed. GitHub Actions also runs the PostgreSQL dispatch suite. | `integration` |
 | 2026-12-15 | Reviewed the production Compose setup and added a hosted database health and SQL check. | Ready for review | Compose configuration validated locally. | PR #1 |
+| 2026-12-15 | Aligned the submission event with public timeline visibility and checked quantities fit PostgreSQL integers. | Ready for review | All ten order tests passed locally. | `feat/customer-orders` |
 
 **Daily summary.** 2026-12-13. Six work commits. Next step is wiring authenticated HTTP routes and the manifest UI to the shared app.
 
@@ -32,6 +33,7 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 | Date | Task and what changed | Status | Verification or blocker | PR or branch |
 |---|---|---|---|---|
 | 2026-12-13 | Sandbox: added order input validation and unit tests | Ready for review | 4 unit tests passed. API, auth and PostgreSQL integration pending. | feat/customer-orders |
+| 2026-12-14 | Sandbox: added order submission and retry handling behind a transaction interface | Ready for review | 10 tests passed with an in-memory test adapter. HTTP and PostgreSQL integration pending. | feat/customer-orders |
 
 **Daily summary template.** `YYYY-MM-DD — __ meaningful commits authored. Next step or blocker: __.`
 
