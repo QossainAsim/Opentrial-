@@ -4,7 +4,7 @@ Use `/api` as the same-origin prefix. This is the planned contract shared by all
 
 ## Common conventions
 
-- Database IDs are UUIDs. JSON uses `camelCase`, whole units and strings for IDs. Use `YYYY-MM-DD` for business dates and ISO 8601 UTC timestamps for events.
+- Database IDs are UUIDs. JSON uses `camelCase`, whole units and strings for IDs. Individual positive quantities fit in a PostgreSQL `integer` (1 to 2,147,483,647). Use `YYYY-MM-DD` for business dates and ISO 8601 UTC timestamps for events.
 - Sign in with a server-issued session cookie. Use `HttpOnly` and `Secure` on the HTTPS demo deployment, with same-origin requests and server-side role checks. Check request origin for browser writes. Keep demo credentials out of the repository.
 - Include `Idempotency-Key` on business writes. Reusing a key with the same payload returns the prior status and result. Reusing it with a changed payload returns `409`. Generate one key per intended action and reuse it when retrying an uncertain request. Session creation and logout are excluded from this contract.
 - Use `400` for malformed JSON, `401` for missing or expired login, `403` for a role that cannot perform an action, `404` for a missing resource or an order belonging to another customer, `422` for invalid fields, and `409` for a business conflict such as a sealed manifest or insufficient ready units.

@@ -1,4 +1,5 @@
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const maxOrderQuantity = 2147483647;
 
 function isDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
@@ -36,8 +37,8 @@ export function validateOrderInput(input) {
       else if (seen.has(productId)) fields[path + '.productId'] = 'Add each product only once.';
       else seen.add(productId);
 
-      if (!Number.isSafeInteger(row.orderedQty) || row.orderedQty < 1) {
-        fields[path + '.orderedQty'] = 'Enter a positive whole number.';
+      if (!Number.isInteger(row.orderedQty) || row.orderedQty < 1 || row.orderedQty > maxOrderQuantity) {
+        fields[path + '.orderedQty'] = 'Enter a whole number between 1 and 2,147,483,647.';
       }
       items.push({ productId, orderedQty: row.orderedQty });
     }

@@ -51,7 +51,7 @@ test('submits 100 chairs and records one customer-visible event', async () => {
   assert.equal(result.body.customerId, customerId);
   assert.equal(result.body.items[0].orderedQty, 100);
   assert.deepEqual(f.state.events, [
-    { orderId: result.body.id, actorId: actor.id, type: 'ORDER_SUBMITTED', visibility: 'customer' },
+    { orderId: result.body.id, actorId: actor.id, type: 'ORDER_SUBMITTED', visibility: 'public' },
   ]);
 });
 

@@ -52,7 +52,7 @@ export async function submitOrder({ actor, key, input, repository }) {
     if (Object.keys(fields).length) return failure(422, 'INVALID_FIELDS', fields);
     const order = await tx.insertSubmittedOrder({ ...normalized, items });
     await tx.appendEvent({
-      orderId: order.id, actorId: actor.id, type: 'ORDER_SUBMITTED', visibility: 'customer',
+      orderId: order.id, actorId: actor.id, type: 'ORDER_SUBMITTED', visibility: 'public',
     });
     const response = { status: 201, body: order };
     await tx.saveReply({ fingerprint, response });
