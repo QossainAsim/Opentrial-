@@ -4,7 +4,7 @@ const notFound = () => ({ status: 404, body: { error: { code: 'ORDER_NOT_FOUND',
 const publicItem = ({
   id, productId, sku, productName, orderedQty, toProduce, readyToLoad, loaded, dispatched,
 }) => ({ id, productId, sku, productName, orderedQty, toProduce, readyToLoad, loaded, dispatched });
-const publicOrder = ({
+export const publicOrder = ({
   id, customerId, customerName, reference, status, promisedDate, confirmedAt, items,
 }) => ({
   id, customerId, customerName, reference, status, promisedDate, confirmedAt,

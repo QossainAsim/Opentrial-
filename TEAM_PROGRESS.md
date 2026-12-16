@@ -35,6 +35,7 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 | 2026-12-13 | Sandbox: added order input validation and unit tests | Ready for review | 4 unit tests passed. API, auth and PostgreSQL integration pending. | feat/customer-orders |
 | 2026-12-14 | Sandbox: added order submission and retry handling behind a transaction interface | Ready for review | 10 tests passed with an in-memory test adapter. HTTP and PostgreSQL integration pending. | feat/customer-orders |
 | 2026-12-15 | Sandbox: added sales confirmation and customer-scoped order/timeline reads | Ready for review | 16 order tests passed, including the 100-chair flow and customer B 404, using a transaction test adapter. HTTP and PostgreSQL wiring pending. | feat/customer-orders |
+| 2026-12-16 | Sandbox: added HTTP handlers for order submission, confirmation, detail and timeline | Ready for review | 19 tests passed using verified-session fixtures and an in-memory transaction adapter. Shared gateway and PostgreSQL wiring remain pending. | feat/customer-orders |
 
 **Daily summary template.** `YYYY-MM-DD — __ meaningful commits authored. Next step or blocker: __.`
 

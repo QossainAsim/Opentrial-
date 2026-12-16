@@ -3,6 +3,7 @@ import test from 'node:test';
 import { submitOrder } from './submit-order.mjs';
 import { confirmOrder } from './confirm-order.mjs';
 import { readOrder } from './read-order.mjs';
+import { createOrderHandler } from './http.mjs';
 
 const id = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const orderId = id(1), buyerId = id(2), otherBuyerId = id(3), chair = id(4);
@@ -62,6 +63,7 @@ function fixture() {
     async listOrderEvents(query) { f.eventQueries.push(query); return structuredClone(state.events); },
   };
   Object.assign(f, {
+    repository,
     submit: () => submitOrder({ actor: customer, input, key: 'submit-1', repository }),
     confirm: overrides => confirmOrder({ actor: sales, orderId, key: 'confirm-1', input: {}, repository, ...overrides }),
     read: overrides => readOrder({ actor: customer, orderId, repository, ...overrides }),
@@ -131,4 +133,67 @@ test('confirmation event failure rolls back without reserving its key', async ()
   assert.equal(f.state.events.length, 1);
   f.failEvent = false;
   assert.equal((await f.confirm()).status, 200);
+});
+
+const origin = 'https://ordertrail.test';
+const orderUrl = '/api/orders/' + orderId;
+const request = (path, { method = 'GET', body, headers } = {}) =>
+  new Request(origin + path, { method, headers, body });
+const post = (path, json, key) => request(path, {
+  method: 'POST', body: JSON.stringify(json),
+  headers: { 'Content-Type': 'application/json', Origin: origin, 'Idempotency-Key': key },
+});
+
+test('HTTP routes submit and replay 100 chairs, confirm, and hide both reads from customer B', async () => {
+  const f = fixture();
+  const handle = createOrderHandler(f.repository, { appOrigin: origin });
+  const created = await handle(post('/api/orders', input, 'submit-http'), customer);
+  assert.equal(created.status, 201);
+  assert.equal(created.headers.get('cache-control'), 'private, no-store');
+  const order = await created.json();
+  assert.equal(order.status, 'submitted');
+  assert.equal(order.items[0].orderedQty, 100);
+  assert.equal('internalNote' in order, false);
+  assert.equal('internalCost' in order.items[0], false);
+  assert.deepEqual(await (await handle(post('/api/orders', input, 'submit-http'), customer)).json(), order);
+  assert.equal(f.state.events.length, 1);
+
+  const confirmed = await handle(post(orderUrl + '/confirm', {}, 'confirm-http'), sales);
+  assert.equal(confirmed.status, 200);
+  assert.equal((await confirmed.json()).status, 'confirmed');
+  assert.equal((await (await handle(request(orderUrl), customer)).json()).items[0].toProduce, 100);
+  for (const path of [orderUrl, orderUrl + '/timeline']) {
+    const denied = await handle(request(path), other);
+    assert.equal(denied.status, 404);
+    assert.deepEqual(await denied.json(), { error: { code: 'ORDER_NOT_FOUND', message: 'Order not found.' } });
+  }
+  const log = await (await handle(request(orderUrl + '/timeline'), customer)).json();
+  assert.deepEqual(log.items.map(e => e.type), ['ORDER_CONFIRMED', 'ORDER_SUBMITTED']);
+  assert.ok(log.items.every(e => !('actorId' in e)));
+});
+
+test('HTTP writes return the expected errors without starting a transaction', async () => {
+  const f = fixture();
+  const handle = createOrderHandler(f.repository, { appOrigin: origin });
+  const start = '/api/orders';
+  const send = headers => request(start, { method: 'POST', body: '{', headers });
+  assert.equal((await handle(post(start, input, 'a'), null)).status, 401);
+  assert.equal((await handle(post(orderUrl + '/confirm', {}, 'confirm'), customer)).status, 403);
+  assert.equal((await handle(send({ Origin: 'https://unrelated.test' }), customer)).status, 403);
+  assert.equal((await handle(send({ 'Sec-Fetch-Site': 'cross-site' }), customer)).status, 403);
+  assert.equal((await handle(send({ 'Content-Type': 'text/plain', Origin: origin }), customer)).status, 415);
+  assert.equal((await handle(send({ 'Content-Type': 'application/json', Origin: origin }), customer)).status, 400);
+  assert.equal((await handle(post(start, input, ''), customer)).status, 422);
+  assert.equal(f.state.order, null);
+  assert.equal(f.state.events.length, 0);
+});
+
+test('HTTP adapter leaves list and teammate routes alone and reports allowed methods', async () => {
+  const handle = createOrderHandler(fixture().repository);
+  assert.equal(await handle(request('/api/shipments'), sales), null);
+  assert.equal(await handle(request('/api/orders?status=confirmed'), sales), null);
+  assert.equal(await handle(request('/api/orders-extra'), sales), null);
+  const notAllowed = await handle(request(orderUrl + '/confirm'), sales);
+  assert.equal(notAllowed.status, 405);
+  assert.equal(notAllowed.headers.get('allow'), 'POST');
 });
