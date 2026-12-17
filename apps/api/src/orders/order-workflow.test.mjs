@@ -197,3 +197,61 @@ test('HTTP adapter leaves list and teammate routes alone and reports allowed met
   assert.equal(notAllowed.status, 405);
   assert.equal(notAllowed.headers.get('allow'), 'POST');
 });
+
+test('dispatch list returns the same 100-chair order only after sales confirms it', async () => {
+  const f = fixture();
+  const queries = [];
+  f.repository.listOrders = async query => {
+    queries.push(query);
+    return f.state.order ? [structuredClone(f.state.order)] : [];
+  };
+  const handle = createOrderHandler(f.repository);
+  const dispatch = { id: id(11), role: 'dispatch' };
+  const queue = '/api/orders?status=confirmed';
+  const created = await (await handle(post('/api/orders', input, 'submit-queue'), customer)).json();
+  assert.deepEqual(await (await handle(request(queue), dispatch)).json(), { items: [] });
+  assert.equal((await handle(post(orderUrl + '/confirm', {}, 'confirm-queue'), sales)).status, 200);
+  assert.deepEqual(await (await handle(request(queue), dispatch)).json(), { items: [{
+    id: created.id, reference: '100 chairs', customerId: buyerId, customerName: 'Demo buyer A',
+    status: 'confirmed', promisedDate: '2027-01-03', confirmedAt: time,
+    orderedQty: 100, toProduce: 100, readyToLoad: 0, loaded: 0, dispatched: 0,
+  }] });
+  // Even an adapter that returns unfiltered results must not leak customer A's order.
+  assert.deepEqual(await (await handle(request('/api/orders'), other)).json(), { items: [] });
+  assert.equal((await (await handle(request('/api/orders'), customer)).json()).items[0].id, created.id);
+  assert.deepEqual(queries, [
+    { status: 'confirmed' }, { status: 'confirmed' }, { customerId: otherBuyerId }, { customerId: buyerId },
+  ]);
+});
+
+test('order list rejects unsupported filters and sessions before a repository read', async () => {
+  const f = fixture();
+  f.repository.listOrders = () => assert.fail('Invalid requests should not query orders');
+  const handle = createOrderHandler(f.repository);
+  for (const suffix of ['?status=bad', '?status=submitted&status=confirmed', '?customerId=' + buyerId]) {
+    assert.equal((await handle(request('/api/orders' + suffix), customer)).status, 400);
+  }
+  assert.equal((await handle(request('/api/orders'), null)).status, 401);
+  assert.equal((await handle(request('/api/orders'), { id: id(9), role: 'driver' })).status, 403);
+  assert.equal((await handle(request('/api/orders'), { id: id(9), role: 'customer' })).status, 403);
+});
+
+test('order list sums progress across products without returning private item fields', async () => {
+  const f = fixture();
+  await f.submit();
+  await f.confirm();
+  f.state.order.items = [
+    { orderedQty: 100, toProduce: 40, readyToLoad: 10, loaded: 0, dispatched: 50, internalCost: 50 },
+    { orderedQty: 12, toProduce: 2, readyToLoad: 3, loaded: 7, dispatched: 0, internalCost: 20 },
+  ];
+  f.repository.listOrders = async () => [structuredClone(f.state.order)];
+  const response = await createOrderHandler(f.repository)(request('/api/orders'), customer);
+  const { items: [summary] } = await response.json();
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual(
+    [summary.orderedQty, summary.toProduce, summary.readyToLoad, summary.loaded, summary.dispatched],
+    [112, 42, 13, 7, 50],
+  );
+  assert.equal('items' in summary, false);
+  assert.equal('internalNote' in summary, false);
+});

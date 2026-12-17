@@ -1,6 +1,7 @@
 import { submitOrder } from './submit-order.mjs';
 import { confirmOrder } from './confirm-order.mjs';
 import { readOrder, publicOrder } from './read-order.mjs';
+import { listOrders } from './list-orders.mjs';
 
 const headers = { 'Cache-Control': 'private, no-store' };
 const error = (status, code, message, extra = {}) => Response.json(
@@ -8,7 +9,7 @@ const error = (status, code, message, extra = {}) => Response.json(
 );
 
 // The gateway supplies the verified session actor. A null response means a route
-// belongs elsewhere, including the order-list route until that slice is wired.
+// belongs elsewhere. Keep the gateway fallback until a list adapter is supplied.
 export function createOrderHandler(repository, { appOrigin } = {}) {
   const configuredUrl = appOrigin === undefined ? undefined : new URL(appOrigin);
   if (configuredUrl && !['http:', 'https:'].includes(configuredUrl.protocol)) {
@@ -20,7 +21,12 @@ export function createOrderHandler(repository, { appOrigin } = {}) {
     const method = request.method;
     const atRoot = url.pathname === '/api/orders';
     const member = /^\/api\/orders\/([^/]+)(?:\/(confirm|timeline))?$/.exec(url.pathname);
-    if ((!atRoot && !member) || (atRoot && ['GET', 'HEAD'].includes(method))) return null;
+    if (!atRoot && !member) return null;
+    if (atRoot && method === 'GET') {
+      if (typeof repository.listOrders !== 'function') return null;
+      const result = await listOrders({ actor, params: url.searchParams, repository });
+      return Response.json(result.body, { status: result.status, headers });
+    }
     const suffix = member?.[2];
     const write = atRoot || suffix === 'confirm';
     const expected = write ? 'POST' : 'GET';
