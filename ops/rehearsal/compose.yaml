@@ -1,0 +1,54 @@
+services:
+  app:
+    image: ${REHEARSAL_IMAGE:?Set REHEARSAL_IMAGE to the image to exercise}
+    environment:
+      RELEASE_VERSION: ${RELEASE_VERSION:?Set RELEASE_VERSION}
+    ports:
+      - "127.0.0.1:${REHEARSAL_PORT:-18080}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: rehearsal
+      POSTGRES_PASSWORD: ${REHEARSAL_DB_PASSWORD:?Set REHEARSAL_DB_PASSWORD}
+      POSTGRES_DB: rehearsal
+    volumes:
+      - rehearsal-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rehearsal -d rehearsal"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  probe:
+    image: prom/blackbox-exporter:v0.26.0
+    command: ["--config.file=/etc/blackbox.yml"]
+    volumes:
+      - ./monitoring/blackbox.yml:/etc/blackbox.yml:ro
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-19090}:9090"
+  grafana:
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Set GRAFANA_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-13000}:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/dashboard.json:/var/lib/grafana/dashboards/ordertrail.json:ro
+volumes:
+  grafana-data:
+  rehearsal-db:

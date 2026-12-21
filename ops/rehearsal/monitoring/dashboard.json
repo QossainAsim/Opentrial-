@@ -1,0 +1,24 @@
+{
+  "uid": "ordertrail-health",
+  "title": "OrderTrail service health",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": { "from": "now-15m", "to": "now" },
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Health endpoint",
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "ordertrail-prometheus" },
+      "targets": [{ "refId": "A", "expr": "probe_success{job=\"app-health\"}", "instant": true }],
+      "fieldConfig": { "defaults": { "mappings": [{ "type": "value", "options": { "0": { "text": "Down" }, "1": { "text": "Healthy" } } }], "min": 0, "max": 1 } }
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "Health response time",
+      "gridPos": { "h": 7, "w": 16, "x": 8, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "ordertrail-prometheus" },
+      "targets": [{ "refId": "A", "expr": "probe_duration_seconds{job=\"app-health\"}" }],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    }
+  ]
+}

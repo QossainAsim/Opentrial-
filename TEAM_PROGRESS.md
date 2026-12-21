@@ -24,6 +24,7 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 | 2026-12-15 | Added the dispatch HTTP adapter and PostgreSQL request replay handling. | Ready for review | Nine dispatch checks passed with PostgreSQL 16, including concurrent replay and rollback. | `feat/loading-dispatch` |
 | 2026-12-15 | Exercised a truck departure through the HTTP adapter backed by PostgreSQL. | Ready for review | Ten dispatch checks passed. The HTTP test rejects over-allocation and replays a departure without a second event. | `feat/loading-dispatch` |
 | 2026-12-15 | Connected the React dispatch desk to the shipment API and added an isolated PostgreSQL preview. | Ready for review | Eleven tests and a desktop/mobile browser run passed. After a 50-chair departure, the order showed 40 to produce, 10 ready, 0 on truck, and 50 dispatched. | `feat/loading-dispatch` |
+| Release rehearsal | Added versioned rehearsal images, deployment and rollback scripts, a persistent test database, Prometheus alerts, and a provisioned Grafana dashboard. | In progress | GitHub Actions exercises the stack in an isolated Compose project. | `feat/loading-dispatch` |
 | 2026-12-16 | Reviewed the customer order workflow and added its tracking API checks to CI. | Ready for review | All 26 order and tracking checks passed locally. | `feat/customer-orders` |
 
 **Daily summary.** 2026-12-13. Six work commits. Next step is wiring authenticated HTTP routes and the manifest UI to the shared app.

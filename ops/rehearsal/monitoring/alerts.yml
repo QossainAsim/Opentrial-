@@ -1,0 +1,17 @@
+groups:
+  - name: service-availability
+    rules:
+      - alert: OrderTrailHealthCheckFailed
+        expr: probe_success{job="app-health"} == 0
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Application health check is failing"
+      - alert: OrderTrailProbeUnavailable
+        expr: up{job="app-health"} == 0
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: "The health probe is unavailable"
