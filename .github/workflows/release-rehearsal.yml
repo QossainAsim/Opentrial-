@@ -1,0 +1,55 @@
+name: Release rehearsal
+
+on:
+  push:
+    branches: [integration]
+    paths: ['ops/rehearsal/**', '.github/workflows/release-rehearsal.yml']
+  pull_request:
+    branches: [integration]
+    paths: ['ops/rehearsal/**', '.github/workflows/release-rehearsal.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  exercise:
+    name: Deployment and rollback rehearsal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: sh ops/rehearsal/exercise.sh
+
+  publish:
+    name: Publish tested rehearsal image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/integration'
+    needs: exercise
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Determine registry image
+        id: image
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: echo "name=ghcr.io/${REPOSITORY,,}/release-rehearsal" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ops/rehearsal
+          push: true
+          tags: ${{ steps.image.outputs.name }}:${{ github.sha }}

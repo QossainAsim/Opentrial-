@@ -1,0 +1,7 @@
+modules:
+  http_health:
+    prober: http
+    timeout: 3s
+    http:
+      method: GET
+      valid_status_codes: [200]
