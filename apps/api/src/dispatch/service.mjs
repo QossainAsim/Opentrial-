@@ -1,12 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { DispatchError, manifestItems, shipmentTransition, validId } from './rules.mjs';
+import { deliveryInput, DispatchError, manifestItems, shipmentTransition, validId } from './rules.mjs';
 import { replayOrRun } from './replay.mjs';
 
 const shipmentProjection = `
   SELECT s.id, s.order_id AS "orderId", s.reference, s.truck_code AS "truckCode", s.destination,
          s.status, s.created_at AS "createdAt", s.dispatched_at AS "dispatchedAt",
          COALESCE(jsonb_agg(jsonb_build_object('orderItemId', i.order_item_id, 'quantity', i.quantity)
-                    ORDER BY i.order_item_id) FILTER (WHERE i.order_item_id IS NOT NULL), '[]') AS items
+                    ORDER BY i.order_item_id) FILTER (WHERE i.order_item_id IS NOT NULL), '[]') AS items,
+         (SELECT jsonb_build_object(
+             'receiverName', r.receiver_name, 'notes', r.notes, 'outcome', r.outcome, 'recordedAt', r.recorded_at,
+             'items', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                 'orderItemId', di.order_item_id, 'deliveredQty', di.delivered_qty,
+                 'damagedQty', di.damaged_qty, 'missingQty', di.missing_qty
+               ) ORDER BY di.order_item_id) FROM shipment_delivery_items di WHERE di.shipment_id = r.shipment_id), '[]'::jsonb)
+           ) FROM shipment_delivery_receipts r WHERE r.shipment_id = s.id) AS "deliveryReceipt"
     FROM shipments s LEFT JOIN shipment_items i ON i.shipment_id = s.id
 `;
 
@@ -111,6 +118,60 @@ export function createDispatchService({ pool, appendOrderEvent }) {
         return shipmentView(client, id);
       });
     },
+
+    async recordDelivery(actorId, shipmentId, input, key) {
+      const actor = validId(actorId);
+      const id = validId(shipmentId);
+      const receipt = deliveryInput(input);
+      const normalized = [...receipt.items].sort(([a], [b]) => a.localeCompare(b));
+      return write(actor, 'dispatch.recordDelivery', key, [id, receipt.receiverName, receipt.notes, normalized], async (client) => {
+        const shipment = await lockShipment(client, id);
+        if (shipment.status !== 'dispatched') {
+          throw new DispatchError(409, 'SHIPMENT_NOT_DISPATCHED', 'Record delivery only after the truck has departed.');
+        }
+        const manifest = await currentItems(client, id);
+        if (manifest.size !== receipt.items.size || [...manifest.keys()].some((itemId) => !receipt.items.has(itemId))) {
+          throw new DispatchError(422, 'DELIVERY_ITEMS_MISMATCH', 'Provide a delivery count for every item on this truck.');
+        }
+        for (const [itemId, quantity] of manifest) {
+          const counts = receipt.items.get(itemId);
+          const total = counts.deliveredQty + counts.damagedQty + counts.missingQty;
+          if (total !== quantity) {
+            throw new DispatchError(422, 'DELIVERY_QTY_MISMATCH', `Delivery counts must add up to the ${quantity} units on this manifest.`, { orderItemId: itemId, manifestQty: quantity });
+          }
+        }
+        const { rows: [existing] } = await client.query('SELECT shipment_id FROM shipment_delivery_receipts WHERE shipment_id = $1', [id]);
+        if (existing) throw new DispatchError(409, 'DELIVERY_ALREADY_RECORDED', 'This truck already has a delivery receipt.');
+        const outcome = [...receipt.items.values()].some((item) => item.damagedQty || item.missingQty)
+          ? 'delivery_exception' : 'delivered';
+        const { rows: [saved] } = await client.query(
+          `INSERT INTO shipment_delivery_receipts (shipment_id, actor_id, receiver_name, notes, outcome)
+           VALUES ($1, $2, $3, $4, $5) RETURNING recorded_at`, [id, actor, receipt.receiverName, receipt.notes, outcome],
+        );
+        for (const [orderItemId, counts] of receipt.items) {
+          await client.query(
+            `INSERT INTO shipment_delivery_items (shipment_id, order_item_id, delivered_qty, damaged_qty, missing_qty)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [id, orderItemId, counts.deliveredQty, counts.damagedQty, counts.missingQty],
+          );
+        }
+        const totals = [...receipt.items.values()].reduce((sum, item) => ({
+          deliveredQty: sum.deliveredQty + item.deliveredQty,
+          damagedQty: sum.damagedQty + item.damagedQty,
+          missingQty: sum.missingQty + item.missingQty,
+        }), { deliveredQty: 0, damagedQty: 0, missingQty: 0 });
+        const common = { shipmentId: id, reference: shipment.reference, outcome, recordedAt: saved.recorded_at, ...totals };
+        await appendOrderEvent(client, {
+          orderId: shipment.order_id, actorId: actor, type: 'SHIPMENT_DELIVERY_RECORDED', visibility: 'public', details: common,
+        });
+        await appendOrderEvent(client, {
+          orderId: shipment.order_id, actorId: actor, type: 'SHIPMENT_DELIVERY_DETAILS', visibility: 'staff',
+          details: { ...common, receiverName: receipt.receiverName, notes: receipt.notes,
+            items: [...receipt.items].map(([orderItemId, counts]) => ({ orderItemId, ...counts })) },
+        });
+        return shipmentView(client, id);
+      });
+    },
   };
 }
 
@@ -145,7 +206,7 @@ async function findOrder(client, orderId) {
 }
 
 async function lockShipment(client, id) {
-  const { rows: [shipment] } = await client.query('SELECT order_id, status FROM shipments WHERE id = $1 FOR UPDATE', [id]);
+  const { rows: [shipment] } = await client.query('SELECT order_id, reference, status FROM shipments WHERE id = $1 FOR UPDATE', [id]);
   if (!shipment) throw new DispatchError(404, 'SHIPMENT_NOT_FOUND', 'Shipment not found.');
   return shipment;
 }

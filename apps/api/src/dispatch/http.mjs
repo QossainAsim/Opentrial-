@@ -7,7 +7,7 @@ export function createDispatchHandler(service) {
   return async (request, actor) => {
     const url = new URL(request.url);
     const atRoot = url.pathname === '/api/shipments';
-    const member = /^\/api\/shipments\/([^/]+)\/(items|transition)$/.exec(url.pathname);
+    const member = /^\/api\/shipments\/([^/]+)\/(items|transition|delivery)$/.exec(url.pathname);
     if (!atRoot && !member) return null;
 
     try {
@@ -21,7 +21,8 @@ export function createDispatchHandler(service) {
       const open = atRoot && method === 'POST';
       const replace = member?.[2] === 'items' && method === 'PUT';
       const change = member?.[2] === 'transition' && method === 'POST';
-      if (!open && !replace && !change) {
+      const delivery = member?.[2] === 'delivery' && method === 'POST';
+      if (!open && !replace && !change && !delivery) {
         const allow = atRoot ? 'GET, POST' : member[2] === 'items' ? 'PUT' : 'POST';
         return Response.json({ error: { code: 'METHOD_NOT_ALLOWED', message: 'This method is not available.' } }, {
           status: 405, headers: { Allow: allow },
@@ -33,6 +34,7 @@ export function createDispatchHandler(service) {
       const input = await jsonInput(request);
       if (open) return Response.json(await service.open(actor.id, input, key), { status: 201 });
       if (replace) return Response.json(await service.replaceManifest(actor.id, member[1], input.items, key));
+      if (delivery) return Response.json(await service.recordDelivery(actor.id, member[1], input, key));
       return Response.json(await service.transition(actor.id, member[1], input.action, key));
     } catch (error) {
       if (!(error instanceof DispatchError)) throw error;

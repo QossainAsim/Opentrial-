@@ -2,6 +2,10 @@
 
 OrderTrail is a CSC-341 semester project for tracking manufacturing orders from customer request to production, truck loading, and dispatch. A single order can ship on more than one truck.
 
+Dispatch also records proof of delivery, with per-product delivered, damaged,
+and missing quantities, receiver details, and a privacy-safe customer timeline
+summary. See the [delivery feature plan](docs/proof-of-delivery-plan.md).
+
 ## Team workspaces
 
 | Workspace | Owner | Starting branch |
