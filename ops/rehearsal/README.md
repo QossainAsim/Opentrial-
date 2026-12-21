@@ -29,7 +29,7 @@ To simulate an outage, run `docker compose -f ops/rehearsal/compose.yaml stop ap
 
 The release-rehearsal workflow runs on a pull request into `integration` that changes the rehearsal files. It builds two versioned images, creates a database marker, deploys both versions, rolls back, verifies that the marker remains, simulates an outage and recovery, and checks the Grafana dashboard. The workflow deletes its own ephemeral CI volumes at the end.
 
-After those checks pass on a push to `integration`, the workflow publishes the rehearsal health-service image to `ghcr.io/<owner>/<repository>/release-rehearsal:<commit-sha>`. Package visibility and registry authentication are controlled in GitHub Packages.
+After those checks pass on a push to `integration`, the workflow publishes the rehearsal health-service image to `ghcr.io/<owner>/ordertrail-release-rehearsal:<commit-sha>`. Package visibility and registry authentication are controlled in GitHub Packages.
 
 ## Connecting the real application
 
