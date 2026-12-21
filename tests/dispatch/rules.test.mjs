@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { manifestItems, shipmentTransition } from '../../apps/api/src/dispatch/rules.mjs';
+import { deliveryInput, manifestItems, shipmentTransition } from '../../apps/api/src/dispatch/rules.mjs';
 
 const itemId = 'd4b418c2-dc48-4e3f-b901-2116a031be71';
 
@@ -25,4 +25,22 @@ test('manifest replacement accepts an empty list and validates quantities and du
   assert.throws(() => manifestItems([
     { orderItemId: itemId, quantity: 50 }, { orderItemId: itemId.toUpperCase(), quantity: 10 },
   ]), { code: 'INVALID_MANIFEST' });
+});
+
+test('delivery input trims text and rejects invalid or duplicate line counts', () => {
+  const receipt = deliveryInput({ receiverName: ' Desk ', items: [
+    { orderItemId: itemId, deliveredQty: 48, damagedQty: 2, missingQty: 0 },
+  ] });
+  assert.equal(receipt.receiverName, 'Desk');
+  assert.equal(receipt.items.get(itemId).damagedQty, 2);
+  for (const deliveredQty of [-1, 1.5, '50', 2147483648]) {
+    assert.throws(() => deliveryInput({ receiverName: 'Desk', items: [
+      { orderItemId: itemId, deliveredQty, damagedQty: 0, missingQty: 0 },
+    ] }), { code: 'INVALID_DELIVERY_RECEIPT' });
+  }
+  assert.throws(() => deliveryInput({ receiverName: ' ', items: [] }), { code: 'INVALID_DELIVERY_RECEIPT' });
+  assert.throws(() => deliveryInput({ receiverName: 'Desk', items: [
+    { orderItemId: itemId, deliveredQty: 1, damagedQty: 0, missingQty: 0 },
+    { orderItemId: itemId.toUpperCase(), deliveredQty: 1, damagedQty: 0, missingQty: 0 },
+  ] }), { code: 'INVALID_DELIVERY_RECEIPT' });
 });

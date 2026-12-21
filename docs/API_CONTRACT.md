@@ -61,8 +61,9 @@ Qossain owns these endpoints. Haisam uses the order and timeline read endpoints 
 | `POST /api/shipments` | Dispatch | `{orderId,truckCode,destination}`. Requires a confirmed order. Returns `201` and a shipment in `open` state. |
 | `PUT /api/shipments/{shipmentId}/items` | Dispatch | `{items:[{orderItemId,quantity}]}` replaces the open manifest. Each quantity is positive. An empty list removes all allocations. Returns the shipment with its updated manifest. |
 | `POST /api/shipments/{shipmentId}/transition` | Dispatch | `{action}` with `seal`, `dispatch` or `cancel`. Enforces allowed transitions and returns the updated shipment. |
+| `POST /api/shipments/{shipmentId}/delivery` | Dispatch | `{receiverName,notes?,items:[{orderItemId,deliveredQty,damagedQty,missingQty}]}`. Requires a departed shipment and an exact per-line count balance. Returns the shipment with its immutable receipt. |
 
-Shipment status values are `open`, `sealed`, `dispatched` and `cancelled`. Manifests can be edited only while `open`. Use `SHIPMENT_DISPATCHED` for a customer-visible event. Send permitted shipment details through the owning customer’s order detail and timeline, including shipment reference, dispatched quantities and departure timestamp. Keep internal truck details and audit notes staff-only.
+Shipment status values are `open`, `sealed`, `dispatched` and `cancelled`. Manifests can be edited only while `open`. Delivery receipt outcome is `delivered` or `delivery_exception`; recording a receipt does not change shipment status or stock progress. Use `SHIPMENT_DISPATCHED` and `SHIPMENT_DELIVERY_RECORDED` for customer-visible events. A public receipt event includes the shipment reference, timestamp, outcome and aggregate delivered/damaged/missing quantities. Keep the receiver name, note and per-item details staff-only. A duplicate receipt with a new key returns `409`.
 
 ## Cross-module test fixture
 

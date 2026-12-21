@@ -44,3 +44,22 @@ test('dispatch routes preserve service errors, route methods and list response s
   assert.equal(method.headers.get('allow'), 'PUT');
   assert.equal(await handler(new Request(base + '/api/orders'), actor), null);
 });
+
+test('delivery receipt route enforces the dispatch session and forwards the request key', async () => {
+  const writes = [];
+  const handler = createDispatchHandler({ recordDelivery: (...args) => {
+    writes.push(args);
+    return { id: 'load-1', deliveryReceipt: { outcome: 'delivered' } };
+  } });
+  const request = post('/api/shipments/00000000-0000-4000-8000-000000000001/delivery', {
+    receiverName: 'Dock', items: [],
+  }, { 'Idempotency-Key': 'receipt-key' });
+  assert.equal((await handler(request, null)).status, 401);
+  assert.equal((await handler(post('/api/shipments/00000000-0000-4000-8000-000000000001/delivery', {}),
+    { id: 'customer-user', role: 'customer' })).status, 403);
+  assert.equal(writes.length, 0);
+  const result = await handler(request, actor);
+  assert.equal(result.status, 200);
+  assert.deepEqual(writes[0], [actor.id, '00000000-0000-4000-8000-000000000001',
+    { receiverName: 'Dock', items: [] }, 'receipt-key']);
+});
