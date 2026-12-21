@@ -11,6 +11,7 @@ const url = process.env.ORDERTRAIL_TEST_DATABASE_URL;
 const postgres = { skip: url ? false : 'Set ORDERTRAIL_TEST_DATABASE_URL to run the PostgreSQL tests.' };
 const migration = await readFile(new URL('../../db/migrations/030_dispatch.sql', import.meta.url), 'utf8');
 const idempotencyMigration = await readFile(new URL('../../db/migrations/040_idempotency.sql', import.meta.url), 'utf8');
+const deliveryMigration = await readFile(new URL('../../db/migrations/050_delivery_receipts.sql', import.meta.url), 'utf8');
 
 async function fixture(t, { rejectEvents = false } = {}) {
   const schema = `dispatch_test_${randomUUID().replaceAll('-', '')}`;
@@ -35,6 +36,7 @@ async function fixture(t, { rejectEvents = false } = {}) {
   `);
   await pool.query(migration);
   await pool.query(idempotencyMigration);
+  await pool.query(deliveryMigration);
   const [order, item, batch, actor, otherOrder, otherItem] = Array.from({ length: 6 }, () => randomUUID());
   await pool.query("INSERT INTO orders VALUES ($1, 'confirmed'), ($2, 'submitted')", [order, otherOrder]);
   await pool.query('INSERT INTO order_items VALUES ($1, $2), ($3, $4)', [item, order, otherItem, otherOrder]);
@@ -147,6 +149,53 @@ test('the shipment HTTP flow preserves an idempotent departure in PostgreSQL', p
   assert.equal(result.status, 'dispatched');
   assert.equal(result.items[0].quantity, 50);
   assert.equal((await pool.query("SELECT * FROM order_events WHERE type = 'SHIPMENT_DISPATCHED'")).rowCount, 1);
+});
+
+test('delivery receipts balance every manifest line, preserve dispatch totals, and replay once', postgres, async (t) => {
+  const { pool, service, open, load, order, item, actor } = await fixture(t);
+  const shipment = await open('TRK-1');
+  await load(shipment, 50);
+  await service.transition(actor, shipment.id, 'seal');
+  await service.transition(actor, shipment.id, 'dispatch');
+  const receipt = { receiverName: 'Receiving Desk', notes: 'Two chairs arrived damaged', items: [
+    { orderItemId: item, deliveredQty: 48, damagedQty: 2, missingQty: 0 },
+  ] };
+  await assert.rejects(service.recordDelivery(actor, shipment.id, { ...receipt, items: [
+    { ...receipt.items[0], deliveredQty: 47 },
+  ] }, 'bad-total'), { status: 422, code: 'DELIVERY_QTY_MISMATCH' });
+  const [saved, retry] = await Promise.all([
+    service.recordDelivery(actor, shipment.id, receipt, 'delivery-1'),
+    service.recordDelivery(actor, shipment.id, receipt, 'delivery-1'),
+  ]);
+  assert.deepEqual(saved, retry);
+  assert.equal(saved.status, 'dispatched');
+  assert.equal(saved.deliveryReceipt.outcome, 'delivery_exception');
+  assert.equal(saved.deliveryReceipt.receiverName, 'Receiving Desk');
+  assert.deepEqual(saved.deliveryReceipt.items[0], { orderItemId: item, deliveredQty: 48, damagedQty: 2, missingQty: 0 });
+  await assert.rejects(service.recordDelivery(actor, shipment.id, receipt, 'delivery-2'),
+    { status: 409, code: 'DELIVERY_ALREADY_RECORDED' });
+  const { rows: publicEvents } = await pool.query(
+    "SELECT details FROM order_events WHERE type = 'SHIPMENT_DELIVERY_RECORDED' AND visibility = 'public'",
+  );
+  assert.equal(publicEvents.length, 1);
+  assert.equal(publicEvents[0].details.damagedQty, 2);
+  assert.equal(publicEvents[0].details.receiverName, undefined);
+  assert.equal((await pool.query("SELECT * FROM order_events WHERE type = 'SHIPMENT_DELIVERY_DETAILS' AND visibility = 'staff'")).rowCount, 1);
+  assert.equal((await service.list(order))[0].status, 'dispatched');
+});
+
+test('an intact delivery is recorded as delivered and cannot be recorded before departure', postgres, async (t) => {
+  const { service, open, load, item, actor } = await fixture(t);
+  const shipment = await open('TRK-2');
+  await load(shipment, 25);
+  const input = { receiverName: 'Dock Supervisor', items: [
+    { orderItemId: item, deliveredQty: 25, damagedQty: 0, missingQty: 0 },
+  ] };
+  await assert.rejects(service.recordDelivery(actor, shipment.id, input, 'early'),
+    { status: 409, code: 'SHIPMENT_NOT_DISPATCHED' });
+  await service.transition(actor, shipment.id, 'seal');
+  await service.transition(actor, shipment.id, 'dispatch');
+  assert.equal((await service.recordDelivery(actor, shipment.id, input, 'intact')).deliveryReceipt.outcome, 'delivered');
 });
 
 async function waitForAllocations(pool, schema) {

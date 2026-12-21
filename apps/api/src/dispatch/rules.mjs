@@ -40,6 +40,28 @@ export function manifestItems(items) {
   return byId;
 }
 
+export function deliveryInput(input) {
+  const receiverName = typeof input?.receiverName === 'string' ? input.receiverName.trim() : '';
+  const notes = input?.notes === undefined ? '' : input.notes;
+  if (!receiverName || receiverName.length > 100 || typeof notes !== 'string' || notes.length > 2000) {
+    throw new DispatchError(422, 'INVALID_DELIVERY_RECEIPT', 'Enter a receiver name up to 100 characters and notes up to 2,000 characters.');
+  }
+  if (!Array.isArray(input?.items) || input.items.length === 0) {
+    throw new DispatchError(422, 'INVALID_DELIVERY_RECEIPT', 'Provide a delivery count for every manifest item.');
+  }
+  const items = new Map();
+  for (const item of input.items) {
+    const id = validId(item?.orderItemId);
+    const counts = [item.deliveredQty, item.damagedQty, item.missingQty];
+    if (items.has(id) || counts.some((qty) => !Number.isInteger(qty) || qty < 0 || qty > 2147483647)
+      || counts.every((qty) => qty === 0)) {
+      throw new DispatchError(422, 'INVALID_DELIVERY_RECEIPT', 'Use one positive total of nonnegative whole counts per manifest item.');
+    }
+    items.set(id, { deliveredQty: item.deliveredQty, damagedQty: item.damagedQty, missingQty: item.missingQty });
+  }
+  return { receiverName, notes: notes.trim(), items };
+}
+
 export function validId(id) {
   if (typeof id !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) {
     throw new DispatchError(422, 'INVALID_ID', 'Provide a valid UUID.');

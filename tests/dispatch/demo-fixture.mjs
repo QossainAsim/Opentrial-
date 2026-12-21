@@ -30,7 +30,7 @@ export async function createDemoFixture(connectionString) {
         visibility text NOT NULL, details jsonb NOT NULL
       );
     `);
-    for (const file of ['030_dispatch.sql', '040_idempotency.sql']) {
+    for (const file of ['030_dispatch.sql', '040_idempotency.sql', '050_delivery_receipts.sql']) {
       await pool.query(await readFile(new URL(`../../db/migrations/${file}`, import.meta.url), 'utf8'));
     }
     const batchId = randomUUID();

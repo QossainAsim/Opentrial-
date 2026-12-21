@@ -10,6 +10,15 @@ The adapter requires `Idempotency-Key` for writes and the service stores success
 | `open(actorId, { orderId, truckCode, destination })` | `POST /api/shipments` |
 | `replaceManifest(actorId, shipmentId, items)` | `PUT /api/shipments/{shipmentId}/items` |
 | `transition(actorId, shipmentId, action)` | `POST /api/shipments/{shipmentId}/transition` |
+| `recordDelivery(actorId, shipmentId, { receiverName, notes, items })` | `POST /api/shipments/{shipmentId}/delivery` |
+
+The delivery write requires one nonnegative delivered/damaged/missing breakdown
+for every manifest line. Those counts must equal the departed quantity on that
+line. The first successful receipt is immutable; retries with the same
+idempotency key return the saved result. It writes the receipt and both public
+summary and staff detail timeline events in the same transaction. It does not
+change shipment stock totals. Apply `050_delivery_receipts.sql` after the
+dispatch and idempotency migrations.
 
 The dispatch migration depends on `orders(id, status)` and `order_items(id, order_id)`. Availability reads `production_batches(id, order_item_id)` and `production_output(batch_id, accepted_qty)`. Confirm the final migration names and run order with Usman. When adjusting accepted output, production must take the same order-item lock before writing, in the same transaction. Dispatch locks its shipment first, then all affected order items in ascending ID order. [PostgreSQL row-level locks](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS)
 

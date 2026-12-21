@@ -22,6 +22,7 @@ export const api = {
   create: () => ({ method: 'POST', path: '/shipments' }),
   manifest: (id) => ({ method: 'PUT', path: `${shipment(id)}/items` }),
   transition: (id) => ({ method: 'POST', path: `${shipment(id)}/transition` }),
+  delivery: (id) => ({ method: 'POST', path: `${shipment(id)}/delivery` }),
   write: ({ method, path }, body, key) => request(path, {
     method,
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },

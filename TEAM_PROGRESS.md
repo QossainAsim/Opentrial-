@@ -27,6 +27,7 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 | Release rehearsal | Added versioned rehearsal images, deployment and rollback scripts, a persistent test database, Prometheus alerts, and a provisioned Grafana dashboard. | In progress | GitHub Actions exercises the stack in an isolated Compose project. | `feat/loading-dispatch` |
 | Release rehearsal | Corrected the registry package name after the first image publication failed. | Ready for review | The repository name ends with a hyphen, which is invalid inside an image path. | `feat/loading-dispatch` |
 | 2026-12-16 | Reviewed the customer order workflow and added its tracking API checks to CI. | Ready for review | All 26 order and tracking checks passed locally. | `feat/customer-orders` |
+| 2026-12-21 | Planned and implemented proof of delivery with per-item discrepancy counts, an immutable PostgreSQL receipt, idempotent API, and customer-safe timeline summary. | In progress | Frontend production build and 32 dependency-free checks pass. PostgreSQL integration checks are pending because Docker is unavailable on this computer. | `feat/proof-of-delivery` |
 
 **Daily summary.** 2026-12-13. Six work commits. Next step is wiring authenticated HTTP routes and the manifest UI to the shared app.
 

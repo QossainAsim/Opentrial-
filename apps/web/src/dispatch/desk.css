@@ -12,7 +12,7 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; }
-button, input, select { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 button:disabled { opacity: .56; cursor: default; }
 :focus-visible { outline: 3px solid #207b68; outline-offset: 3px; }
@@ -76,6 +76,17 @@ td { font-variant-numeric: tabular-nums; }
 td input { width: 100%; max-width: 125px; min-width: 54px; }
 .manifest-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .manifest-actions p { color: var(--muted); }
+.delivery { margin-top: 22px; padding: 16px; border: 1px solid var(--line); border-radius: 9px; background: #f8faf6; }
+.delivery h3 { margin-bottom: 6px; }
+.delivery-help, .receipt > p { color: var(--muted); font-size: .88rem; line-height: 1.45; margin-bottom: 12px; }
+.delivery > label { margin-top: 12px; }
+.delivery > label input, .delivery textarea { display: block; width: 100%; margin-top: 5px; }
+.delivery textarea { min-height: 76px; resize: vertical; color: var(--ink); background: #fff; border: 1px solid #afbeb4; border-radius: 6px; padding: 8px 10px; }
+.delivery > button { margin-top: 12px; }
+.delivery td input { min-width: 62px; }
+.receipt { background: #f0f6ef; }
+.receipt-notes { white-space: pre-wrap; color: var(--muted); margin-top: 12px; }
+.receipt tfoot th, .receipt tfoot td { border-top: 2px solid var(--line); font-weight: 750; }
 .blank { padding: 24px; }
 
 @media (max-width: 730px) {
