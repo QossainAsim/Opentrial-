@@ -23,6 +23,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: node --test apps/api/src/orders/*.test.mjs
+      - run: node --test apps/web/src/orders/*.test.mjs
 
   compose-database:
     name: Compose database

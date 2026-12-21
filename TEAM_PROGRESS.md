@@ -24,6 +24,7 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 | 2026-12-15 | Added the dispatch HTTP adapter and PostgreSQL request replay handling. | Ready for review | Nine dispatch checks passed with PostgreSQL 16, including concurrent replay and rollback. | `feat/loading-dispatch` |
 | 2026-12-15 | Exercised a truck departure through the HTTP adapter backed by PostgreSQL. | Ready for review | Ten dispatch checks passed. The HTTP test rejects over-allocation and replays a departure without a second event. | `feat/loading-dispatch` |
 | 2026-12-15 | Connected the React dispatch desk to the shipment API and added an isolated PostgreSQL preview. | Ready for review | Eleven tests and a desktop/mobile browser run passed. After a 50-chair departure, the order showed 40 to produce, 10 ready, 0 on truck, and 50 dispatched. | `feat/loading-dispatch` |
+| 2026-12-16 | Reviewed the customer order workflow and added its tracking API checks to CI. | Ready for review | All 26 order and tracking checks passed locally. | `feat/customer-orders` |
 
 **Daily summary.** 2026-12-13. Six work commits. Next step is wiring authenticated HTTP routes and the manifest UI to the shared app.
 
@@ -37,6 +38,10 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 |---|---|---|---|---|
 | 2026-12-13 | Sandbox: added order input validation and unit tests | Ready for review | 4 unit tests passed. API, auth and PostgreSQL integration pending. | feat/customer-orders |
 | 2026-12-14 | Sandbox: added order submission and retry handling behind a transaction interface | Ready for review | 10 tests passed with an in-memory test adapter. HTTP and PostgreSQL integration pending. | feat/customer-orders |
+| 2026-12-15 | Sandbox: added sales confirmation and customer-scoped order/timeline reads | Ready for review | 16 order tests passed, including the 100-chair flow and customer B 404, using a transaction test adapter. HTTP and PostgreSQL wiring pending. | feat/customer-orders |
+| 2026-12-16 | Sandbox: added HTTP handlers for order submission, confirmation, detail and timeline | Ready for review | 19 tests passed using verified-session fixtures and an in-memory transaction adapter. Shared gateway and PostgreSQL wiring remain pending. | feat/customer-orders |
+| 2026-12-17 | Sandbox: added scoped order summaries and the confirmed dispatch queue filter | Ready for review | 22 tests pass with fixture sessions and memory-backed order data. Shared session and PostgreSQL list adapter still need wiring. | feat/customer-orders |
+| 2026-12-18 | Sandbox: added responsive React customer tracking with per-product progress and a public timeline. | Ready for review | 26 tests passed; Chromium desktop and mobile fixture checks passed. Shared route, live session and PostgreSQL verification pending. | feat/customer-orders |
 
 **Daily summary template.** `YYYY-MM-DD — __ meaningful commits authored. Next step or blocker: __.`
 
