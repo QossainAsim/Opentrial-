@@ -255,3 +255,40 @@ test('order list sums progress across products without returning private item fi
   assert.equal('items' in summary, false);
   assert.equal('internalNote' in summary, false);
 });
+
+test('a lost intake response can be replayed after sales confirms the same 100-chair order', async () => {
+  const { prepareCustomerOrder, sendCustomerOrder } = await import('../../../web/src/orders/intake-api.mjs');
+  const f = fixture();
+  const handle = createOrderHandler(f.repository, { appOrigin: origin });
+  const attempt = prepareCustomerOrder(input, { createKey: () => 'retry-intake' });
+  let returnedId;
+  const fetcher = async (path, options) => {
+    const headers = new Headers(options.headers);
+    headers.set('Origin', origin);
+    const response = await handle(request(path, { ...options, headers }), customer);
+    if (!returnedId) {
+      assert.equal(response.status, 201);
+      returnedId = (await response.json()).id;
+      throw new TypeError('Response lost after commit');
+    }
+    return response;
+  };
+  assert.deepEqual(await sendCustomerOrder(attempt, { fetcher }), { kind: 'retry' });
+  assert.equal(f.state.replies.size, 1);
+  assert.equal(f.state.events.length, 1);
+  const confirm = await handle(post(orderUrl + '/confirm', {}, 'confirm-lost-intake'), sales);
+  assert.equal(confirm.status, 200);
+  const outcome = await sendCustomerOrder(attempt, { fetcher });
+  assert.equal(outcome.kind, 'created');
+  assert.equal(outcome.order.id, returnedId);
+  assert.equal(outcome.order.items[0].orderedQty, 100);
+  assert.equal(f.state.order.status, 'confirmed');
+  assert.deepEqual(f.state.events.map(e => e.type), ['ORDER_CONFIRMED', 'ORDER_SUBMITTED']);
+  assert.equal(f.state.replies.size, 2);
+  const tracking = await handle(request(orderUrl), customer);
+  assert.equal(tracking.status, 200);
+  assert.equal((await tracking.json()).status, 'confirmed');
+  for (const path of [orderUrl, orderUrl + '/timeline']) {
+    assert.equal((await handle(request(path), other)).status, 404);
+  }
+});
