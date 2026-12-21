@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DispatchError, manifestItems, shipmentTransition, validId } from './rules.mjs';
+import { replayOrRun } from './replay.mjs';
 
 const shipmentProjection = `
   SELECT s.id, s.order_id AS "orderId", s.reference, s.truck_code AS "truckCode", s.destination,
@@ -11,6 +12,8 @@ const shipmentProjection = `
 
 export function createDispatchService({ pool, appendOrderEvent }) {
   if (typeof appendOrderEvent !== 'function') throw new TypeError('Supply the shared order event writer.');
+  const write = (actor, action, key, input, operation) => transaction(pool, (client) =>
+    replayOrRun(client, actor, action, key, input, operation));
 
   return {
     async list(orderId) {
@@ -22,12 +25,12 @@ export function createDispatchService({ pool, appendOrderEvent }) {
       return rows;
     },
 
-    async open(actorId, input) {
+    async open(actorId, input, key) {
       const actor = validId(actorId);
       const orderId = validId(input.orderId);
       const truckCode = requiredText(input.truckCode, 'truckCode', 35);
       const destination = requiredText(input.destination, 'destination', 150);
-      return transaction(pool, async (client) => {
+      return write(actor, 'dispatch.open', key, [orderId, truckCode, destination], async (client) => {
         const order = await findOrder(client, orderId);
         if (order.status !== 'confirmed') {
           throw new DispatchError(409, 'ORDER_NOT_CONFIRMED', 'Sales must confirm this order before a load can open.');
@@ -42,11 +45,11 @@ export function createDispatchService({ pool, appendOrderEvent }) {
       });
     },
 
-    async replaceManifest(actorId, shipmentId, items) {
+    async replaceManifest(actorId, shipmentId, items, key) {
       const actor = validId(actorId);
       const id = validId(shipmentId);
       const requested = manifestItems(items);
-      return transaction(pool, async (client) => {
+      return write(actor, 'dispatch.replaceManifest', key, [id, [...requested].sort()], async (client) => {
         const shipment = await lockShipment(client, id);
         if (shipment.status !== 'open') {
           throw new DispatchError(409, 'MANIFEST_LOCKED', 'Only an open load can be edited.');
@@ -81,10 +84,10 @@ export function createDispatchService({ pool, appendOrderEvent }) {
       });
     },
 
-    async transition(actorId, shipmentId, action) {
+    async transition(actorId, shipmentId, action, key) {
       const actor = validId(actorId);
       const id = validId(shipmentId);
-      return transaction(pool, async (client) => {
+      return write(actor, 'dispatch.transition', key, [id, action], async (client) => {
         const shipment = await lockShipment(client, id);
         const items = await currentItems(client, id);
         const next = shipmentTransition(shipment.status, action, items.size);

@@ -2,6 +2,6 @@
   "name": "ordertrail-dispatch-checks",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test *.test.mjs" },
+  "scripts": { "test": "node --test *.test.mjs", "preview": "node preview-server.mjs" },
   "devDependencies": { "pg": "8.16.3" }
 }
