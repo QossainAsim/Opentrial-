@@ -1,6 +1,6 @@
 # Dispatch service integration
 
-Mount `createDispatchApi({ pool, appendOrderEvent, readSession })` in the shared server before its API 404 response. Pass a Fetch `Request` and return the Fetch `Response`. A `null` result means the request belongs to another module. Resolve the actor in `readSession(request)` from the verified server session and use the application’s exception handler for unexpected failures. The gateway applies dispatch role checks and returns expected errors in the shared API format.
+The shared Fetch handler lives in `apps/api/src/app.mjs`. Create it with `createOrderTrailApp({ pool, orderRepository, appendOrderEvent, readSession, appOrigin })` and pass it a Fetch `Request`. It serves the built dispatch desk at `/`, customer tracking at `/track/{orderId}`, and both modules under `/api` on the same origin. Mount authentication and production routes before this handler’s fallback when those modules are ready. Supply the deployment’s public origin and resolve the actor from the verified server session in `readSession(request)`. Keep the main server’s exception handler around the Fetch adapter.
 
 The adapter requires `Idempotency-Key` for writes and the service stores successful response bodies in `040_idempotency.sql`. The actor, action and key form the scope. A PostgreSQL transaction lock serializes duplicate requests. A replay with a different payload returns 409. The mutation, event and saved response commit together. Other modules may use the same table with distinct action names and a compatible locking protocol.
 
@@ -36,10 +36,10 @@ npm test --prefix tests/dispatch
 
 Use a PostgreSQL test database and a test user with permission to create a disposable schema. Every integration test creates its own schema and drops that specific schema afterwards. Without `ORDERTRAIL_TEST_DATABASE_URL`, the rule tests run and the PostgreSQL cases report as skipped.
 
-GitHub Actions runs the same checks with a PostgreSQL 16 service for the dispatch branch and relevant pull requests. Fold this job into the shared pipeline once the team’s reusable check is ready. [PostgreSQL service containers in GitHub Actions](https://docs.github.com/en/actions/tutorials/use-containerized-services/create-postgresql-service-containers)
+The integration workflow runs the same checks with a PostgreSQL 16 service. The fixture verifies that dispatch can record 48 delivered and two damaged chairs, that the customer timeline shows the outcome once after a retry, and that a different customer cannot open the order.
 
 ## Preview the manifest screen
 
-With the built web bundle and test database above, run `npm run preview --prefix tests/dispatch` and open `http://127.0.0.1:6173`. It creates a fresh schema, seeds a confirmed 100-chair order with 60 accepted units, and binds to loopback. The preview supplies a fixed dispatch actor for that isolated fixture. Production uses the team’s real session reader and order endpoints.
+With the built web bundle and test database above, run `npm run preview --prefix tests/dispatch` and open `http://127.0.0.1:6173`. It creates a fresh schema, seeds a confirmed 100-chair order with 60 accepted units, and binds to loopback. The preview uses a fixed dispatch actor. The test supplies separate fixture sessions to verify customer access. A deployed app needs the real session reader, order repository, and production endpoints.
 
 The web app uses Haisam’s `GET /api/orders?status=confirmed` and `GET /api/orders/{orderId}` for the order picker and current stock totals. `GET /api/shipments` provides loads. Each write uses the shipment HTTP API with an idempotency key. Host the web bundle and API on the same origin. Stop the preview to remove its temporary schema.
