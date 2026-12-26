@@ -2,35 +2,20 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
-import { createDispatchApi } from '../../apps/api/src/dispatch/gateway.mjs';
+import { createOrderTrailApp } from '../../apps/api/src/app.mjs';
 import { createDemoFixture, demoActor } from './demo-fixture.mjs';
 
 const webRoot = new URL('../../apps/web/dist/', import.meta.url);
-const assetTypes = { css: 'text/css', js: 'text/javascript' };
-
-export async function startDispatchPreview({ databaseUrl, port = 0 }) {
-  const index = await readFile(new URL('index.html', webRoot));
+export async function startDispatchPreview({ databaseUrl, port = 0, readSession = async () => demoActor }) {
+  await readFile(new URL('index.html', webRoot));
   const fixture = await createDemoFixture(databaseUrl);
-  const dispatch = createDispatchApi({ ...fixture, readSession: async () => demoActor });
+  const handle = createOrderTrailApp({ ...fixture, readSession });
   const server = createServer(async (incoming, outgoing) => {
     try {
       const url = new URL(incoming.url, originFor(server));
-      if (incoming.method === 'GET' && url.pathname === '/') {
-        outgoing.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(index);
-        return;
-      }
-      const asset = /^\/assets\/([\w-]+\.(css|js))$/.exec(url.pathname);
-      if (incoming.method === 'GET' && asset) {
-        const content = await readFile(new URL(`assets/${asset[1]}`, webRoot));
-        outgoing.writeHead(200, { 'Content-Type': assetTypes[asset[2]] }).end(content);
-        return;
-      }
-
       const body = await readBody(incoming);
       const request = new Request(url, { method: incoming.method, headers: incoming.headers, body });
-      const response = await dispatch(request) ??
-        (incoming.method === 'GET' ? await fixture.orderResponse(url.pathname) : null) ??
-        Response.json({ error: { message: 'This preview route is unavailable.' } }, { status: 404 });
+      const response = await handle(request);
       outgoing.writeHead(response.status, Object.fromEntries(response.headers));
       outgoing.end(Buffer.from(await response.arrayBuffer()));
     } catch (error) {
