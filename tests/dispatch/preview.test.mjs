@@ -12,7 +12,7 @@ test('dispatch and customer tracking share shipment and delivery data', {
   const customer = { id: '3b1fe849-6a85-4464-9f7a-33867f8d0010', role: 'customer', customerId };
   const other = { ...customer, id: '3b1fe849-6a85-4464-9f7a-33867f8d0011', customerId: '3b1fe849-6a85-4464-9f7a-33867f8d0012' };
   const sessions = { 'session=dispatch': demoActor, 'session=owner': customer, 'session=other': other };
-  const preview = await startDispatchPreview({ databaseUrl, readSession: async (request) => {
+  const preview = await startDispatchPreview({ databaseUrl, releaseCommit: 'fixture-build', readSession: async (request) => {
     const cookie = request.headers.get('cookie');
     return Object.hasOwn(sessions, cookie) ? sessions[cookie] : null;
   } });
@@ -23,6 +23,9 @@ test('dispatch and customer tracking share shipment and delivery data', {
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, Origin: preview.url, Cookie: 'session=dispatch' },
     body: JSON.stringify(body),
   });
+  const health = await read('/api/healthz', 'expired');
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { status: 'ok', commit: 'fixture-build' });
   assert.match(await (await read('/')).text(), /Dispatch desk/);
   const trackingPage = await read(`/track/${orderId}`, 'owner');
   assert.equal(trackingPage.status, 200);
@@ -71,4 +74,31 @@ test('dispatch and customer tracking share shipment and delivery data', {
     assert.equal((await read(path, 'other')).status, 404);
     assert.equal((await read(path, 'expired')).status, 401);
   }
+
+  // The production module will supply this output in the team demo.
+  await preview.addAcceptedOutput(40);
+  const next = await write('POST', '/api/shipments', 'open-2', { orderId, truckCode: 'TRK-043', destination: 'Northline dock' });
+  assert.equal(next.status, 201);
+  const { id: secondId } = await next.json();
+  const secondShipment = `/api/shipments/${secondId}`;
+  assert.equal((await write('PUT', `${secondShipment}/items`, 'manifest-2', {
+    items: [{ orderItemId: item.id, quantity: 50 }],
+  })).status, 200);
+  assert.equal((await write('POST', `${secondShipment}/transition`, 'seal-2', { action: 'seal' })).status, 200);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.equal((await write('POST', `${secondShipment}/transition`, 'depart-2', { action: 'dispatch' })).status, 200);
+  }
+  assert.equal((await write('POST', `${secondShipment}/delivery`, 'receipt-2', {
+    receiverName: 'Receiving clerk', items: [{ orderItemId: item.id, deliveredQty: 50, damagedQty: 0, missingQty: 0 }],
+  })).status, 200);
+
+  const completed = await loadTracking(orderId, { fetcher: (path) => read(path, 'owner') });
+  assert.equal(completed.kind, 'ready');
+  const fullItem = completed.detail.items[0];
+  assert.deepEqual([fullItem.toProduce, fullItem.readyToLoad, fullItem.loaded, fullItem.dispatched], [0, 0, 0, 100]);
+  const departures = completed.events.filter((event) => event.type === 'SHIPMENT_DISPATCHED');
+  const receipts = completed.events.filter((event) => event.type === 'SHIPMENT_DELIVERY_RECORDED');
+  assert.equal(departures.length, 2);
+  assert.equal(receipts.length, 2);
+  assert.match(receipts[0].message, /50 delivered, 0 damaged, 0 missing/);
 });

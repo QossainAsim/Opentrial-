@@ -36,7 +36,7 @@ npm test --prefix tests/dispatch
 
 Use a PostgreSQL test database and a test user with permission to create a disposable schema. Every integration test creates its own schema and drops that specific schema afterwards. Without `ORDERTRAIL_TEST_DATABASE_URL`, the rule tests run and the PostgreSQL cases report as skipped.
 
-The integration workflow runs the same checks with a PostgreSQL 16 service. The fixture verifies that dispatch can record 48 delivered and two damaged chairs, that the customer timeline shows the outcome once after a retry, and that a different customer cannot open the order.
+The integration workflow runs the same checks with a PostgreSQL 16 service. The fixture dispatches 50 of 60 accepted chairs and records 48 delivered and two damaged. It verifies receipt replay, customer timeline access, and staff privacy. It then adds 40 accepted chairs and dispatches the final 50, leaving 100 dispatched and zero units in earlier stages.
 
 ## Preview the manifest screen
 

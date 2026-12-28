@@ -29,6 +29,7 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 | 2026-12-16 | Reviewed the customer order workflow and added its tracking API checks to CI. | Ready for review | All 26 order and tracking checks passed locally. | `feat/customer-orders` |
 | 2026-12-21 | Planned and implemented proof of delivery with per-item discrepancy counts, an immutable PostgreSQL receipt, idempotent API, and customer-safe timeline summary. | Merged | Frontend build, PostgreSQL dispatch suite, Compose database, and customer-order CI passed. | PR #9 |
 | 2026-12-26 | Reviewed the order submission retry, connected dispatch and order tracking to the shared app handler, and added a receipt handoff check. | Ready for review | The web build and all 15 dispatch checks passed with a disposable PostgreSQL 16 instance, including receipt replay, customer quantities, and timeline access for a seeded order. | PR #10 and `feat/qossain-shared-app` |
+| 2026-12-28 | Finished the receipt form, added the deployment health check, and exercised the two-truck dispatch workflow. | Ready for review | The web build, 32 order checks, 16 dispatch checks, and Chrome keyboard submission passed. The seeded PostgreSQL preview finished with 100 dispatched. | PR #11 |
 
 **Daily summary.** 2026-12-13. Six work commits. Next step is wiring authenticated HTTP routes and the manifest UI to the shared app.
 

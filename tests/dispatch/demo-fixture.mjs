@@ -12,6 +12,8 @@ export async function createDemoFixture(connectionString) {
   const schema = `dispatch_demo_${randomUUID().replaceAll('-', '')}`;
   const admin = new pg.Pool({ connectionString });
   const pool = new pg.Pool({ connectionString, options: `-c search_path=${schema}` });
+  const batchId = randomUUID();
+  const addAcceptedOutput = (quantity) => pool.query('INSERT INTO production_output VALUES ($1, $2)', [batchId, quantity]);
   const close = async () => {
     try {
       await pool.end();
@@ -35,11 +37,10 @@ export async function createDemoFixture(connectionString) {
     for (const file of ['030_dispatch.sql', '040_idempotency.sql', '050_delivery_receipts.sql']) {
       await pool.query(await readFile(new URL(`../../db/migrations/${file}`, import.meta.url), 'utf8'));
     }
-    const batchId = randomUUID();
     await pool.query("INSERT INTO orders VALUES ($1, 'confirmed', 'ORD-0100', 'Northline Furniture', $2)", [orderId, customerId]);
     await pool.query("INSERT INTO order_items VALUES ($1, $2, 'CHR-01', 'Oak Chair', 100)", [itemId, orderId]);
     await pool.query('INSERT INTO production_batches VALUES ($1, $2)', [batchId, itemId]);
-    await pool.query('INSERT INTO production_output VALUES ($1, 60)', [batchId]);
+    await addAcceptedOutput(60);
   } catch (error) {
     try { await close(); } catch { /* Preserve the cause of the setup error. */ }
     throw error;
@@ -85,6 +86,7 @@ export async function createDemoFixture(connectionString) {
   return {
     pool,
     close,
+    addAcceptedOutput,
     orderRepository,
     appendOrderEvent: (client, event) => client.query(
       'INSERT INTO order_events (order_id, actor_id, type, visibility, details) VALUES ($1, $2, $3, $4, $5)',

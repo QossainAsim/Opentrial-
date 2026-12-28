@@ -6,10 +6,10 @@ import { createOrderTrailApp } from '../../apps/api/src/app.mjs';
 import { createDemoFixture, demoActor } from './demo-fixture.mjs';
 
 const webRoot = new URL('../../apps/web/dist/', import.meta.url);
-export async function startDispatchPreview({ databaseUrl, port = 0, readSession = async () => demoActor }) {
+export async function startDispatchPreview({ databaseUrl, port = 0, readSession = async () => demoActor, releaseCommit }) {
   await readFile(new URL('index.html', webRoot));
   const fixture = await createDemoFixture(databaseUrl);
-  const handle = createOrderTrailApp({ ...fixture, readSession });
+  const handle = createOrderTrailApp({ ...fixture, readSession, releaseCommit });
   const server = createServer(async (incoming, outgoing) => {
     try {
       const url = new URL(incoming.url, originFor(server));
@@ -35,6 +35,7 @@ export async function startDispatchPreview({ databaseUrl, port = 0, readSession 
   }
   return {
     url: originFor(server),
+    addAcceptedOutput: fixture.addAcceptedOutput,
     async close() {
       try { await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); }
       finally { await fixture.close(); }

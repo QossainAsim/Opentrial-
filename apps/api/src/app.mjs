@@ -1,16 +1,20 @@
 import { readFile } from 'node:fs/promises';
 import { createDispatchApi } from './dispatch/gateway.mjs';
 import { createOrderHandler } from './orders/http.mjs';
+import { createHealthHandler } from './health.mjs';
 
 const assetTypes = { css: 'text/css', js: 'text/javascript' };
 const webRoot = new URL('../../web/dist/', import.meta.url);
 
-export function createOrderTrailApp({ pool, orderRepository, appendOrderEvent, readSession, appOrigin }) {
+export function createOrderTrailApp({ pool, orderRepository, appendOrderEvent, readSession, appOrigin,
+  releaseCommit = process.env.RELEASE_COMMIT ?? 'development' }) {
   const dispatch = createDispatchApi({ pool, appendOrderEvent, readSession, appOrigin });
   const orders = createOrderHandler(orderRepository, { appOrigin });
+  const health = createHealthHandler(pool, releaseCommit);
 
   return async function handle(request) {
     const { pathname } = new URL(request.url);
+    if (pathname === '/api/healthz') return health(request);
     if (pathname === '/api/orders' || pathname.startsWith('/api/orders/')) {
       const response = await orders(request, await readSession(request));
       if (response) return response;
