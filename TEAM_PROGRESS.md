@@ -47,6 +47,7 @@ Use `In progress`, `Ready for review`, `Blocked`, or `Merged`. In the verificati
 | 2026-12-18 | Sandbox: added responsive React customer tracking with per-product progress and a public timeline. | Ready for review | 26 tests passed; Chromium desktop and mobile fixture checks passed. Shared route, live session and PostgreSQL verification pending. | feat/customer-orders |
 | 2026-12-21 | Sandbox: preserve the original submission when a lost response is retried after sales confirms. | Ready for review | 32 order and tracking tests and the web build pass. Tests use fixture sessions and in-memory transactions; live login and PostgreSQL wiring pending. | feat/customer-orders |
 | 2026-12-30 | Add the session-scoped customer order-history client, progress classification and filters. | Ready for review | 38 order and tracking tests pass, including 6 new history tests with fixture responses. | `feat/customer-orders` |
+| 2026-12-30 | Add order-history cards, reference search, status filters and tracking refresh controls. | Ready for review | 38 tests, shared-entry web build and fixture DOM interaction checks pass. Live database and device verification remain pending. | `feat/customer-orders` |
 
 **Daily summary template.** `YYYY-MM-DD — __ meaningful commits authored. Next step or blocker: __.`
 

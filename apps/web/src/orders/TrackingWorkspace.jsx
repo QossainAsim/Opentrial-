@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { loadTracking } from './tracking-api.mjs';
+import { CustomerOrderHistory } from './CustomerOrderHistory.jsx';
 import './tracking.css';
 
 const stages = [
@@ -21,30 +22,55 @@ const notice = {
 
 export function TrackingWorkspace({ orderId, fetcher, onBack }) {
   const [attempt, setAttempt] = useState(0);
+  const [view, setView] = useState({ root: orderId, orderId, history: false });
+  const selection = view.root === orderId ? view : { root: orderId, orderId, history: false };
+  const selectedOrder = selection.orderId;
   const [state, setState] = useState({ kind: 'loading' });
   // Bind the state to the current order so an old customer record never flashes during navigation.
-  const current = state.orderId === orderId ? state : { kind: 'loading' };
+  const current = state.orderId === selectedOrder ? state : { kind: 'loading' };
   useEffect(() => {
+    if (selection.history) return;
     const controller = new AbortController();
     const settle = next => {
-      if (!controller.signal.aborted) setState({ ...next, orderId });
+      if (!controller.signal.aborted) setState({ ...next, orderId: selectedOrder, updatedAt: next.kind === 'ready' ? new Date() : null });
     };
     settle({ kind: 'loading' });
-    loadTracking(orderId, { signal: controller.signal, fetcher })
+    loadTracking(selectedOrder, { signal: controller.signal, fetcher })
       .then(settle).catch(() => settle({ kind: 'error' }));
     return () => controller.abort();
-  }, [orderId, fetcher, attempt]);
+  }, [selectedOrder, selection.history, fetcher, attempt]);
+
+  const openHistory = () => setView({ ...selection, history: true });
+  const openTracking = id => {
+    setState({ kind: 'loading' });
+    setView({ root: orderId, orderId: id, history: false });
+  };
+
+  const selectFromHistory = id => {
+    // The shared application serves canonical tracking URLs. A fresh navigation
+    // gives the selected order its own reloadable link.
+    if (typeof window !== 'undefined' && /^\/track\/[^/]+\/?$/.test(window.location.pathname) && id !== orderId) {
+      window.location.assign('/track/' + id);
+      return;
+    }
+    openTracking(id);
+  };
 
   return <main className="ot-tracking">
     <header className="ot-mast"><span className="ot-mark" aria-hidden="true"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17h6l9-9m-5 0h5v5M4 12h4m-3-4h4"/></svg></span>
       <div><strong>OrderTrail</strong><small>Customer workspace</small></div>
     </header>
-    {onBack && <button type="button" className="ot-back" onClick={onBack}>← All orders</button>}
+    {selection.history ? <CustomerOrderHistory fetcher={fetcher} onSelect={selectFromHistory} onBack={() => openTracking(selectedOrder)} /> : <>
+      <div className="ot-tracking-toolbar"><button type="button" onClick={onBack ?? openHistory}>← All orders</button>
+        <div><button type="button" disabled={current.kind === 'loading'} onClick={() => setAttempt(n => n + 1)}>Refresh tracking</button>
+          {current.kind === 'ready' && <small role="status">Updated {current.updatedAt?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small>}</div>
+      </div>
     {current.kind !== 'ready' ? <section className="ot-panel ot-notice"
       role={current.kind === 'error' ? 'alert' : 'status'}>
       <h1>{notice[current.kind][0]}</h1><p>{notice[current.kind][1]}</p>
       {current.kind === 'error' && <button type="button" onClick={() => setAttempt(old => old + 1)}>Try again</button>}
     </section> : <TrackingDetail detail={current.detail} events={current.events} />}
+    </>}
   </main>;
 }
 
