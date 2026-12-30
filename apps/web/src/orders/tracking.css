@@ -34,3 +34,25 @@
 .ot-timeline time { font-size:.82rem; font-weight:650; }
 .ot-timeline p { margin:0; }
 @media (max-width:680px) { .ot-grid,.ot-hero { grid-template-columns:minmax(0,1fr); } .ot-stages { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.ot-tracking-toolbar { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; margin-bottom:14px; }
+.ot-tracking-toolbar > div { display:grid; gap:4px; text-align:right; }
+.ot-tracking-toolbar small,.ot-result-count { color:#4c6172; font-size:.85rem; }
+.ot-tracking button:disabled { cursor:wait; opacity:.65; }
+.ot-history-hero { align-items:center; }
+.ot-history-actions { display:grid; gap:8px; justify-items:stretch; }
+.ot-history-panel { margin-top:16px; }
+.ot-history-filters { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.65fr) auto; gap:12px; align-items:end; }
+.ot-history-filters label { display:grid; gap:5px; font-weight:650; font-size:.85rem; }
+.ot-history-filters input,.ot-history-filters select { font:inherit; min-height:44px; width:100%; min-width:0; padding:10px 12px; border:1px solid #8da3b2; border-radius:10px; background:#fff; color:#152735; }
+.ot-history-filters input:focus-visible,.ot-history-filters select:focus-visible { outline:3px solid #0759a1; outline-offset:2px; }
+.ot-order-list { list-style:none; padding:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.ot-order-list li { display:grid; gap:10px; padding:16px; border:1px solid #d3dfe6; border-radius:16px; min-width:0; }
+.ot-order-list h3 { margin:0; font-size:1.05rem; overflow-wrap:anywhere; }
+.ot-order-list small { color:#4c6172; }
+.ot-order-top,.ot-order-metrics { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+.ot-order-badge { border-radius:99px; padding:4px 9px; font-size:.75rem; font-weight:750; background:#e5eef8; color:#223b62; text-align:center; }
+.ot-order-badge[data-status="awaiting"] { background:#f8edd0; color:#654811; }
+.ot-order-badge[data-status="dispatched"] { background:#dcf4e9; color:#143d34; }
+.ot-order-list progress { width:100%; height:8px; accent-color:#238264; }
+.ot-order-list button { justify-self:start; }
+@media(max-width:680px) { .ot-history-filters,.ot-order-list { grid-template-columns:minmax(0,1fr); } .ot-history-actions { justify-items:start; } }

@@ -1,0 +1,44 @@
+name: Customer and sales end-to-end
+
+on:
+  pull_request:
+    branches: [integration, main]
+  push:
+    branches: [feat/customer-orders]
+
+permissions:
+  contents: read
+
+jobs:
+  customer-sales-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ordertrail_test
+          POSTGRES_PASSWORD: disposable_ci_only
+          POSTGRES_DB: ordertrail_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ordertrail_test -d ordertrail_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ORDERTRAIL_TEST_DATABASE_URL: postgres://ordertrail_test:disposable_ci_only@127.0.0.1:5432/ordertrail_test
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --prefix apps/api --ignore-scripts
+      - run: npm ci --prefix apps/web --ignore-scripts
+      - run: npm --prefix apps/api test
+      - run: node --test apps/web/src/orders/*.test.mjs apps/web/src/customer-sales/*.test.mjs
+      - run: npm --prefix apps/web run build
