@@ -1,6 +1,6 @@
 const readinessTimeoutMs = 2000;
 const tables = [
-  'orders', 'order_items', 'production_batches', 'production_output', 'shipments',
+  'orders', 'order_items', 'order_events', 'production_batches', 'production_output', 'shipments',
   'shipment_items', 'idempotency_requests', 'shipment_delivery_receipts', 'shipment_delivery_items',
 ];
 

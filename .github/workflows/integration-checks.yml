@@ -47,3 +47,29 @@ jobs:
   loading-dispatch:
     name: Loading and dispatch
     uses: ./.github/workflows/dispatch-checks.yml
+
+  app-container:
+    name: OrderTrail application image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      COMPOSE_FILE: compose.yaml:tests/dispatch/compose.smoke.yaml
+      COMPOSE_PROJECT_NAME: ordertrail-app-ci
+      POSTGRES_PORT: '55432'
+      RELEASE_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --prefix tests/dispatch --ignore-scripts
+      - run: docker compose --env-file .env.example config --quiet
+      - run: docker compose --env-file .env.example up --build --wait --wait-timeout 90
+      - run: node tests/dispatch/container-smoke.mjs
+      - if: failure()
+        run: docker compose --env-file .env.example logs --no-color
+      - if: always()
+        run: docker compose --env-file .env.example down --volumes
