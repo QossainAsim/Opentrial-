@@ -1,0 +1,86 @@
+name: ordertrail
+
+x-runtime: &runtime
+  image: ${ORDERTRAIL_IMAGE:?Set the OrderTrail image reference}
+  environment:
+    APP_ORIGIN: ${APP_ORIGIN:?Set the browser-facing origin}
+    DATABASE_URL: ${DATABASE_URL:?Set the PostgreSQL connection URL}
+    ORDERTRAIL_RUNTIME_MODULE: /app/runtime/modules/${ORDERTRAIL_RUNTIME_ENTRY:-index.mjs}
+  volumes:
+    - type: bind
+      source: ${ORDERTRAIL_RUNTIME_DIR:?Set the path to the runtime modules}
+      target: /app/runtime/modules
+      read_only: true
+      bind:
+        create_host_path: false
+
+services:
+  app:
+    <<: *runtime
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${ORDERTRAIL_PORT:-6180}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/healthz', { signal: AbortSignal.timeout(3000) }).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 3s
+      timeout: 5s
+      retries: 15
+
+  migrate:
+    <<: *runtime
+    profiles: [tools]
+    command: ["node", "/app/runtime/modules/migrate.mjs"]
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set the database user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the database password}
+      POSTGRES_DB: ${POSTGRES_DB:?Set the database name}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  probe:
+    image: prom/blackbox-exporter:v0.26.0
+    restart: unless-stopped
+    command: ["--config.file=/etc/blackbox.yml"]
+    volumes:
+      - ../rehearsal/monitoring/blackbox.yml:/etc/blackbox.yml:ro
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../rehearsal/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-19090}:9090"
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Set the Grafana password}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ../rehearsal/monitoring/datasources:/etc/grafana/provisioning/datasources:ro
+      - ../rehearsal/monitoring/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ../rehearsal/monitoring/dashboard.json:/var/lib/grafana/dashboards/ordertrail.json:ro
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-13000}:3000"
+
+volumes:
+  pgdata:
+  prometheus-data:
+  grafana-data:

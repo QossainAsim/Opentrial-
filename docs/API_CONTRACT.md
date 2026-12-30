@@ -75,4 +75,4 @@ Create test data in a separate PostgreSQL database. Seed a sales user, a product
 4. Dispatch loads 50, seals the load and marks it dispatched. Customer A sees 40 to produce, 10 ready to load, 0 loaded and 50 dispatched. The timeline displays one departure.
 5. Produce the remaining 40 and dispatch a second shipment of 50. The order shows zero remaining in the first three stages and 100 dispatched.
 
-The deployment smoke check calls `GET /api/healthz` and expects `{status:"ok",commit:"<commit SHA>"}` once the API can reach PostgreSQL. An unavailable application dependency should produce a non-200 health response. Prometheus metrics use a separate, restricted endpoint.
+The deployment smoke check calls `GET /api/healthz` and expects `{status:"ok",commit:"<commit SHA>"}`. Set `RELEASE_COMMIT` to the revision packaged in the image. The endpoint returns 503 if PostgreSQL is unavailable, the database check times out, or dispatch’s required tables are missing. The response is never cached. Prometheus metrics use a separate, restricted endpoint.

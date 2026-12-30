@@ -15,3 +15,5 @@ summary. See the [delivery feature plan](docs/proof-of-delivery-plan.md).
 | Loading, dispatch, and deployment | Qossain Awais | `feat/loading-dispatch` |
 
 Work on your feature branch and open PRs into `integration`. Use a reviewed PR from `integration` into `main` after the combined app passes its checks. Record your work in your section of [TEAM_PROGRESS.md](TEAM_PROGRESS.md). Start with the [integration workflow](docs/integration-workflow.md) and the [shared API contract](docs/API_CONTRACT.md).
+
+See [release readiness](docs/release-readiness.md) for the CSC-341 requirements, remaining release work and the application image check.

@@ -8,6 +8,7 @@ const quantityFields = [
 const statusLabel = { open: 'Open', sealed: 'Sealed', dispatched: 'Dispatched', cancelled: 'Cancelled' };
 const number = new Intl.NumberFormat('en');
 const emptyReply = { error: '', success: '' };
+const deliveryFields = [['deliveredQty', 'Delivered'], ['damagedQty', 'Damaged'], ['missingQty', 'Missing']];
 
 async function readBoard(orderId, signal) {
   const [order, loads] = await Promise.all([api.order(orderId, signal), api.loads(orderId, signal)]);
@@ -167,8 +168,9 @@ function Manifest({ load, order, busy, onSave, onTransition, onDelivery }) {
   const total = load.items.reduce((sum, item) => sum + item.quantity, 0);
   const rows = open ? order.items : order.items.filter((item) => committed.has(item.id));
 
-  return <form className="manifest" aria-label="Truck manifest" onSubmit={(event) => {
+  const manifest = <form className="manifest" aria-label="Truck manifest" onSubmit={(event) => {
     event.preventDefault();
+    if (!dirty || busy) return;
     const items = order.items.map((item) => ({ orderItemId: item.id, quantity: Number(draft[item.id] ?? 0) })).filter((item) => item.quantity > 0);
     onSave(items);
   }}>
@@ -188,10 +190,14 @@ function Manifest({ load, order, busy, onSave, onTransition, onDelivery }) {
       {(open || load.status === 'sealed') && <button className="button text" type="button" onClick={() => onTransition('cancel')} disabled={busy}>Cancel load</button>}
       {load.status === 'dispatched' && <p>Departure recorded.</p>}
     </div>
+  </form>;
+
+  return <>
+    {manifest}
     {load.status === 'dispatched' && (load.deliveryReceipt
       ? <DeliverySummary receipt={load.deliveryReceipt} order={order} />
       : <DeliveryForm load={load} order={order} busy={busy} onSubmit={onDelivery} />)}
-  </form>;
+  </>;
 }
 
 function DeliveryForm({ load, order, busy, onSubmit }) {
@@ -201,24 +207,40 @@ function DeliveryForm({ load, order, busy, onSubmit }) {
     deliveredQty: item.quantity, damagedQty: 0, missingQty: 0,
   }])));
   const products = new Map(order.items.map((item) => [item.id, item]));
-  return <section className="delivery" aria-labelledby="delivery-heading">
+  const items = load.items.map(({ orderItemId }) => ({
+    orderItemId,
+    ...Object.fromEntries(deliveryFields.map(([field]) => {
+      const count = counts[orderItemId][field];
+      return [field, count === '' ? NaN : Number(count)];
+    })),
+  }));
+  const balanced = items.every(({ deliveredQty, damagedQty, missingQty }, index) => {
+    const values = [deliveredQty, damagedQty, missingQty];
+    return values.every((count) => Number.isInteger(count) && count >= 0)
+      && deliveredQty + damagedQty + missingQty === load.items[index].quantity;
+  });
+
+  return <form className="delivery" aria-labelledby="delivery-heading" onSubmit={(event) => {
+    event.preventDefault();
+    if (busy || !receiverName.trim() || !balanced) return;
+    onSubmit({ receiverName, notes, items });
+  }}>
     <h3 id="delivery-heading">Record proof of delivery</h3>
     <p className="delivery-help">Record the units received for each product. The counts must match the truck manifest.</p>
-    <label>Received by<input required maxLength="100" value={receiverName} onChange={(event) => setReceiverName(event.target.value)} /></label>
+    <label>Received by<input required maxLength="100" value={receiverName} onChange={(event) => setReceiverName(event.target.value)} disabled={busy} /></label>
     <table><thead><tr><th scope="col">Product</th><th scope="col">Delivered</th><th scope="col">Damaged</th><th scope="col">Missing</th></tr></thead>
       <tbody>{load.items.map((line) => <tr key={line.orderItemId}>
         <th scope="row">{products.get(line.orderItemId)?.productName ?? 'Order item'}<small>{line.quantity} shipped</small></th>
-        {['deliveredQty', 'damagedQty', 'missingQty'].map((field) => <td key={field}><input type="number" min="0" max={line.quantity} step="1"
-          aria-label={`${field.replace('Qty', '')} quantity for ${products.get(line.orderItemId)?.productName ?? 'order item'}`}
+        {deliveryFields.map(([field, label]) => <td key={field}><input required type="number" min="0" max={line.quantity} step="1"
+          aria-label={`${label} quantity for ${products.get(line.orderItemId)?.productName ?? 'order item'}`}
           value={counts[line.orderItemId][field]} onChange={(event) => setCounts({ ...counts,
-            [line.orderItemId]: { ...counts[line.orderItemId], [field]: Number(event.target.value) } })} disabled={busy} /></td>)}
+            [line.orderItemId]: { ...counts[line.orderItemId], [field]: event.target.value } })} disabled={busy} /></td>)}
       </tr>)}</tbody>
     </table>
     <label>Delivery note<textarea maxLength="2000" value={notes} onChange={(event) => setNotes(event.target.value)} disabled={busy} /></label>
-    <button className="button primary" type="button" disabled={busy || !receiverName.trim()} onClick={() => onSubmit({
-      receiverName, notes, items: load.items.map((line) => ({ orderItemId: line.orderItemId, ...counts[line.orderItemId] })),
-    })}>Save delivery receipt</button>
-  </section>;
+    {!balanced && <p role="status" className="delivery-help">Use whole numbers that add up to the shipped quantity for each product.</p>}
+    <button className="button primary" type="submit" disabled={busy || !receiverName.trim() || !balanced}>Save delivery receipt</button>
+  </form>;
 }
 
 function DeliverySummary({ receipt, order }) {

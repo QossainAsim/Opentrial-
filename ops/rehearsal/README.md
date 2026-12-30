@@ -33,6 +33,6 @@ After those checks pass on a push to `integration`, the workflow publishes the r
 
 ## Connecting the real application
 
-The real API must provide `/healthz` with `{ "status": "ok", "commit": "<commit SHA>" }` only when its required database is reachable. Update the target in `monitoring/prometheus.yml` to the actual API service and deploy it on a private network. Build and publish the real API and web images from their Dockerfiles after the complete application CI passes. The current image, endpoint and dashboard exercise the release machinery with the rehearsal service.
+The shared application serves `GET /api/healthz`. It returns `{ "status": "ok", "commit": "<commit SHA>" }` when PostgreSQL is reachable and the tables required by dispatch exist. Set `RELEASE_COMMIT` to the packaged revision and configure the app’s PostgreSQL pool with a finite connection timeout. When shipping the real application, point the deployment smoke check and Prometheus probe at `/api/healthz` on the deployed service. The rehearsal stack uses its own `/healthz` endpoint and image.
 
 Before deploying a real release, add a tested database backup and migration policy. Keep migrations compatible with the previous image for a code rollback. A database rollback or restore needs its own rehearsed procedure because replacing an image does not undo schema changes.

@@ -3,7 +3,8 @@ import { DispatchError } from './rules.mjs';
 
 // The application supplies the actor from its verified session. A null response
 // means the incoming request belongs to another module.
-export function createDispatchHandler(service) {
+export function createDispatchHandler(service, { appOrigin } = {}) {
+  const configuredOrigin = appOrigin === undefined ? undefined : new URL(appOrigin).origin;
   return async (request, actor) => {
     const url = new URL(request.url);
     const atRoot = url.pathname === '/api/shipments';
@@ -29,7 +30,10 @@ export function createDispatchHandler(service) {
         });
       }
       const origin = request.headers.get('origin');
-      if (origin && origin !== url.origin) throw new DispatchError(403, 'FORBIDDEN', 'Submit requests from the application.');
+      if ((origin !== null && origin !== (configuredOrigin ?? url.origin)) ||
+          (origin === null && request.headers.get('sec-fetch-site') === 'cross-site')) {
+        throw new DispatchError(403, 'FORBIDDEN', 'Submit requests from the application.');
+      }
       const key = requestKey(request.headers.get('idempotency-key'));
       const input = await jsonInput(request);
       if (open) return Response.json(await service.open(actor.id, input, key), { status: 201 });
