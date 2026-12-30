@@ -20,7 +20,7 @@ const notice = {
   'signed-out': ['Sign in to view this order', 'Your session has ended. Sign in and reopen the order.'],
 };
 
-export function TrackingWorkspace({ orderId, fetcher, onBack }) {
+export function TrackingWorkspace({ orderId, fetcher, onBack, onSignIn }) {
   const [attempt, setAttempt] = useState(0);
   const [view, setView] = useState({ root: orderId, orderId, history: false });
   const selection = view.root === orderId ? view : { root: orderId, orderId, history: false };
@@ -69,6 +69,7 @@ export function TrackingWorkspace({ orderId, fetcher, onBack }) {
       role={current.kind === 'error' ? 'alert' : 'status'}>
       <h1>{notice[current.kind][0]}</h1><p>{notice[current.kind][1]}</p>
       {current.kind === 'error' && <button type="button" onClick={() => setAttempt(old => old + 1)}>Try again</button>}
+      {current.kind === 'signed-out' && onSignIn && <button type="button" onClick={onSignIn}>Sign in</button>}
     </section> : <TrackingDetail detail={current.detail} events={current.events} />}
     </>}
   </main>;
