@@ -1,5 +1,6 @@
 services:
   app:
+    image: ${ORDERTRAIL_IMAGE:-ordertrail-app:development}
     build:
       context: .
       args:

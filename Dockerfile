@@ -10,6 +10,7 @@ WORKDIR /app
 ARG RELEASE_COMMIT=development
 ENV NODE_ENV=production PORT=3000 RELEASE_COMMIT=${RELEASE_COMMIT}
 LABEL org.opencontainers.image.revision=${RELEASE_COMMIT}
+LABEL org.opencontainers.image.source="https://github.com/QossainAsim/Opentrial-"
 COPY --from=web /build/dist ./apps/web/dist
 COPY apps/api/src ./apps/api/src
 COPY db/migrations ./db/migrations

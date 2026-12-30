@@ -5,9 +5,14 @@ on:
     branches: [integration, main]
   pull_request:
     branches: [integration, main]
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   customer-orders:
@@ -51,12 +56,13 @@ jobs:
   app-container:
     name: OrderTrail application image
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       COMPOSE_FILE: compose.yaml:tests/dispatch/compose.smoke.yaml
       COMPOSE_PROJECT_NAME: ordertrail-app-ci
       POSTGRES_PORT: '55432'
       RELEASE_COMMIT: ${{ github.sha }}
+      ORDERTRAIL_IMAGE: ordertrail-app:${{ github.sha }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -73,3 +79,104 @@ jobs:
         run: docker compose --env-file .env.example logs --no-color
       - if: always()
         run: docker compose --env-file .env.example down --volumes
+      - name: Rehearse OrderTrail release, rollback and monitoring
+        run: env -u COMPOSE_FILE sh tests/dispatch/exercise-release.sh
+      - name: Export the tested image
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: docker save "$ORDERTRAIL_IMAGE" | gzip > "$RUNNER_TEMP/ordertrail-image.tar.gz"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: ordertrail-tested-image
+          path: ${{ runner.temp }}/ordertrail-image.tar.gz
+          retention-days: 2
+
+  publish:
+    name: Publish tested OrderTrail image
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [customer-orders, compose-database, loading-dispatch, app-container]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ordertrail-tested-image
+          path: ${{ runner.temp }}
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push by commit and capture the digest
+        id: push
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          docker load --input "$RUNNER_TEMP/ordertrail-image.tar.gz"
+          tested="ordertrail-app:$GITHUB_SHA"
+          revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$tested")
+          test "$revision" = "$GITHUB_SHA"
+          repository="ghcr.io/${OWNER,,}/ordertrail"
+          docker tag "$tested" "$repository:$GITHUB_SHA"
+          docker push "$repository:$GITHUB_SHA"
+          digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$repository:$GITHUB_SHA" | grep -m1 -F "$repository@sha256:")
+          [[ "$digest" =~ ^ghcr\.io/[a-z0-9-]+/ordertrail@sha256:[0-9a-f]{64}$ ]]
+          printf 'image=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+          printf 'Published OrderTrail commit `%s` as `%s`.\n' "$GITHUB_SHA" "$digest" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy OrderTrail to the Linux VM
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.ORDERTRAIL_VM_ENABLED == 'true'
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: ordertrail-production
+      cancel-in-progress: false
+    environment:
+      name: ordertrail-production
+      url: ${{ vars.ORDERTRAIL_PUBLIC_ORIGIN }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Deploy the tested image digest
+        env:
+          IMAGE: ${{ needs.publish.outputs.image }}
+          SSH_HOST: ${{ vars.ORDERTRAIL_SSH_HOST }}
+          SSH_USER: ${{ vars.ORDERTRAIL_SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.ORDERTRAIL_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.ORDERTRAIL_SSH_KNOWN_HOSTS }}
+        run: |
+          [[ "$IMAGE" =~ ^ghcr\.io/[a-z0-9-]+/ordertrail@sha256:[0-9a-f]{64}$ ]]
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$SSH_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          [[ "$SSH_USER" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]]
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -f "$ssh_dir/key" "$ssh_dir/known_hosts"; rmdir "$ssh_dir"' EXIT
+          printf '%s\n' "${SSH_PRIVATE_KEY:?Configure ORDERTRAIL_SSH_KEY}" > "$ssh_dir/key"
+          printf '%s\n' "${SSH_KNOWN_HOSTS:?Configure the VM host key}" > "$ssh_dir/known_hosts"
+          remote=(ssh -i "$ssh_dir/key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes -o "UserKnownHostsFile=$ssh_dir/known_hosts" -o ConnectTimeout=10 -l "$SSH_USER" "$SSH_HOST")
+          tar -czf - ops/deploy/compose.yaml ops/deploy/prometheus.yml ops/deploy/release.sh ops/rehearsal/monitoring |
+            "${remote[@]}" 'set -eu; install -d "$HOME/ordertrail"; tar -xzf - -C "$HOME/ordertrail"'
+          "${remote[@]}" "sh \"\$HOME/ordertrail/ops/deploy/release.sh\" '$IMAGE' '$GITHUB_SHA'"
+      - name: Verify the deployed public revision
+        env:
+          APP_ORIGIN: ${{ vars.ORDERTRAIL_PUBLIC_ORIGIN }}
+        run: |
+          node --input-type=module <<'NODE'
+          const url = new URL('/api/healthz', process.env.APP_ORIGIN);
+          if (url.protocol !== 'https:') throw new Error('Configure the HTTPS public origin.');
+          const health = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10000) });
+          const { status, commit } = await health.json();
+          if (!health.ok || status !== 'ok' || commit !== process.env.GITHUB_SHA) {
+            throw new Error('Public readiness returned an unexpected revision.');
+          }
+          console.log(`Verified deployed OrderTrail commit ${commit}`);
+          NODE

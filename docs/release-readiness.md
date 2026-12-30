@@ -17,6 +17,8 @@ OrderTrail’s proposal identifies **Category B, Multi-Container Application**, 
 3. Require the reviewed feature PRs and checks before the release PR. Publish a commit-tagged OrderTrail image, deploy it to the VM from `main`, and verify `GET /api/healthz` returns the deployed commit.
 4. Point monitoring at the deployed app. Record dashboard data, trigger and resolve an outage alert, then roll back to the previous healthy tag and verify that the sample order and receipts survive.
 
+See the [cloud release runbook](../ops/deploy/README.md) for the VM and registry setup, and the [viva report](viva-report.md) for the evidence to collect. The `integration` and `main` branch protections require the four integration checks and an approving review. The `ordertrail-production` environment accepts deployments from `main`.
+
 ## Verify the application image
 
 The following commands use the disposable CI fixture on loopback. Run them from the repository root with Docker Compose and Node.js 24.
