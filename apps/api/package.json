@@ -1,0 +1,8 @@
+{
+  "name": "ordertrail-api",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": { "customer-sales": "node src/customer-sales/server.mjs", "migrate": "node src/customer-sales/migrate.mjs", "provision-demo": "node src/customer-sales/provision-demo.mjs", "test": "node --test src/orders/*.test.mjs src/auth/*.test.mjs src/customer-sales/*.test.mjs" },
+  "dependencies": { "pg": "8.16.3" }
+}
