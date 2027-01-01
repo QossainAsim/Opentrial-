@@ -41,3 +41,20 @@ drops the response for 100 chairs, confirms the order as sales before retry,
 then checks that retry returns the same ID without changing the confirmed order
 or duplicating events. A second customer still receives 404. The React form,
 live login, catalogue and PostgreSQL wiring are not covered by this fixture.
+
+### Order history and tracking refresh
+
+When the shared application mounts `TrackingWorkspace` without an `onBack`
+callback, **All orders** opens a list from `GET /api/orders`. The client uses the
+existing verified session and never sends a customer identifier. Search matches
+order references, and the status filter distinguishes orders awaiting sales
+confirmation, orders in progress, and fully dispatched orders. Dispatch progress
+is not delivery completion. Selecting an order on the shared `/track/:id` route
+opens its canonical tracking URL. Shells that supply `onBack` keep their own
+navigation behavior. Refresh tracking reloads the detail and public timeline and
+shows the latest successful refresh time; denied responses clear the detail.
+
+Verified with fixture responses: 38 order and tracking tests, the web build with
+the shared tracking entry point, and mounted React interactions in a DOM test.
+The live shared route still depends on the team merge, authenticated session and
+PostgreSQL repository. Real-device visual checking remains pending.
