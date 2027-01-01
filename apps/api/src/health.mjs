@@ -4,7 +4,7 @@ const tables = [
   'shipment_items', 'idempotency_requests', 'shipment_delivery_receipts', 'shipment_delivery_items',
 ];
 
-export function createHealthHandler(pool, commit) {
+export function createHealthHandler(pool, commit, additionalTables = []) {
   let currentProbe;
 
   async function checkDatabase() {
@@ -14,7 +14,7 @@ export function createHealthHandler(pool, commit) {
       // another query each time the monitor checks an unavailable database.
       currentProbe ??= Promise.resolve().then(() => pool.query({
         text: 'SELECT bool_and(to_regclass(table_name) IS NOT NULL) AS ready FROM unnest($1::text[]) AS names(table_name)',
-        values: [tables],
+        values: [[...tables, ...additionalTables]],
         query_timeout: readinessTimeoutMs,
       })).then(({ rows }) => rows[0]?.ready === true, () => false)
         .finally(() => { currentProbe = undefined; });

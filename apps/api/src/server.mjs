@@ -2,17 +2,15 @@ import { access } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createOrderTrailApp } from './app.mjs';
+import { parseAppOrigin } from './customer-sales/runtime.mjs';
 import { listenOrderTrail } from './http-server.mjs';
 
 const runtimePath = process.env.ORDERTRAIL_RUNTIME_MODULE;
-if (!runtimePath || !isAbsolute(runtimePath)) {
-  throw new Error('Set ORDERTRAIL_RUNTIME_MODULE to the absolute path of the app runtime module.');
+if (runtimePath !== undefined && !isAbsolute(runtimePath)) {
+  throw new Error('ORDERTRAIL_RUNTIME_MODULE must be an absolute path.');
 }
 
-const appOrigin = new URL(process.env.APP_ORIGIN ?? '');
-if (!['http:', 'https:'].includes(appOrigin.protocol) || appOrigin.href !== `${appOrigin.origin}/`) {
-  throw new Error('APP_ORIGIN must be the HTTP(S) origin used by the browser.');
-}
+const appOrigin = parseAppOrigin(process.env.APP_ORIGIN);
 
 const port = Number(process.env.PORT ?? 3000);
 if (!Number.isInteger(port) || port < 0 || port > 65535) {
@@ -20,7 +18,9 @@ if (!Number.isInteger(port) || port < 0 || port > 65535) {
 }
 
 await access(new URL('../../web/dist/index.html', import.meta.url));
-const { createRuntime } = await import(pathToFileURL(runtimePath));
+const { createRuntime } = runtimePath
+  ? await import(pathToFileURL(runtimePath))
+  : await import('./customer-sales/runtime.mjs');
 const runtime = await createRuntime();
 let listener;
 try {

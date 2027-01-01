@@ -7,22 +7,40 @@ export const orderId = '3b1fe849-6a85-4464-9f7a-33867f8d0002';
 const itemId = '3b1fe849-6a85-4464-9f7a-33867f8d0003';
 export const customerId = '3b1fe849-6a85-4464-9f7a-33867f8d0004';
 
-export async function createDemoFixture(connectionString, { persistForReleaseTest = false } = {}) {
+export async function createDemoFixture(connectionString) {
   if (!connectionString) throw new Error('Set ORDERTRAIL_TEST_DATABASE_URL to a disposable PostgreSQL database.');
-  const schema = persistForReleaseTest ? 'dispatch_release_test' : `dispatch_demo_${randomUUID().replaceAll('-', '')}`;
+  const schema = `dispatch_demo_${randomUUID().replaceAll('-', '')}`;
   const admin = new pg.Pool({ connectionString });
   const pool = new pg.Pool({ connectionString, options: `-c search_path=${schema}` });
-  const batchId = '3b1fe849-6a85-4464-9f7a-33867f8d0005';
+  const batchId = randomUUID();
   const addAcceptedOutput = (quantity) => pool.query('INSERT INTO production_output VALUES ($1, $2)', [batchId, quantity]);
   const close = async () => {
     try {
       await pool.end();
-      if (!persistForReleaseTest) await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+      await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
     } finally { await admin.end(); }
   };
   try {
-    const { rows: [schemaState] } = await admin.query('SELECT to_regnamespace($1) IS NOT NULL AS exists', [schema]);
-    if (!schemaState.exists) await initializeFixture(pool, schema, batchId);
+    await admin.query(`CREATE SCHEMA ${schema}`);
+    await pool.query(`
+      CREATE TABLE orders (id uuid PRIMARY KEY, status text NOT NULL, reference text NOT NULL, customer_name text NOT NULL, customer_id uuid NOT NULL);
+      CREATE TABLE order_items (id uuid PRIMARY KEY, order_id uuid NOT NULL REFERENCES orders(id),
+        sku text NOT NULL, product_name text NOT NULL, ordered_qty integer NOT NULL);
+      CREATE TABLE production_batches (id uuid PRIMARY KEY, order_item_id uuid NOT NULL REFERENCES order_items(id));
+      CREATE TABLE production_output (batch_id uuid NOT NULL REFERENCES production_batches(id), accepted_qty integer NOT NULL);
+      CREATE TABLE order_events (
+        id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, occurred_at timestamptz NOT NULL DEFAULT now(),
+        order_id uuid NOT NULL REFERENCES orders(id), actor_id uuid NOT NULL, type text NOT NULL,
+        visibility text NOT NULL, details jsonb NOT NULL
+      );
+    `);
+    for (const file of ['030_dispatch.sql', '040_idempotency.sql', '050_delivery_receipts.sql']) {
+      await pool.query(await readFile(new URL(`../../db/migrations/${file}`, import.meta.url), 'utf8'));
+    }
+    await pool.query("INSERT INTO orders VALUES ($1, 'confirmed', 'ORD-0100', 'Northline Furniture', $2)", [orderId, customerId]);
+    await pool.query("INSERT INTO order_items VALUES ($1, $2, 'CHR-01', 'Oak Chair', 100)", [itemId, orderId]);
+    await pool.query('INSERT INTO production_batches VALUES ($1, $2)', [batchId, itemId]);
+    await addAcceptedOutput(60);
   } catch (error) {
     try { await close(); } catch { /* Preserve the cause of the setup error. */ }
     throw error;
@@ -74,39 +92,6 @@ export async function createDemoFixture(connectionString, { persistForReleaseTes
       'INSERT INTO order_events (order_id, actor_id, type, visibility, details) VALUES ($1, $2, $3, $4, $5)',
       [event.orderId, event.actorId, event.type, event.visibility, event.details]),
   };
-}
-
-async function initializeFixture(pool, schema, batchId) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query(`CREATE SCHEMA ${schema}`);
-    await client.query(`
-      CREATE TABLE orders (id uuid PRIMARY KEY, status text NOT NULL, reference text NOT NULL, customer_name text NOT NULL, customer_id uuid NOT NULL);
-      CREATE TABLE order_items (id uuid PRIMARY KEY, order_id uuid NOT NULL REFERENCES orders(id),
-        sku text NOT NULL, product_name text NOT NULL, ordered_qty integer NOT NULL);
-      CREATE TABLE production_batches (id uuid PRIMARY KEY, order_item_id uuid NOT NULL REFERENCES order_items(id));
-      CREATE TABLE production_output (batch_id uuid NOT NULL REFERENCES production_batches(id), accepted_qty integer NOT NULL);
-      CREATE TABLE order_events (
-        id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, occurred_at timestamptz NOT NULL DEFAULT now(),
-        order_id uuid NOT NULL REFERENCES orders(id), actor_id uuid NOT NULL, type text NOT NULL,
-        visibility text NOT NULL, details jsonb NOT NULL
-      );
-    `);
-    for (const file of ['030_dispatch.sql', '040_idempotency.sql', '050_delivery_receipts.sql']) {
-      await client.query(await readFile(new URL(`../../db/migrations/${file}`, import.meta.url), 'utf8'));
-    }
-    await client.query("INSERT INTO orders VALUES ($1, 'confirmed', 'ORD-0100', 'Northline Furniture', $2)", [orderId, customerId]);
-    await client.query("INSERT INTO order_items VALUES ($1, $2, 'CHR-01', 'Oak Chair', 100)", [itemId, orderId]);
-    await client.query('INSERT INTO production_batches VALUES ($1, $2)', [batchId, itemId]);
-    await client.query('INSERT INTO production_output VALUES ($1, 60)', [batchId]);
-    await client.query('COMMIT');
-  } catch (error) {
-    try { await client.query('ROLLBACK'); } catch { /* Preserve the cause of the setup error. */ }
-    throw error;
-  } finally {
-    client.release();
-  }
 }
 
 function shipmentMessage(type, details) {

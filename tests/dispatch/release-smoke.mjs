@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
+import pg from 'pg';
 
 const mode = process.argv[2];
 const origin = process.env.APP_ORIGIN;
@@ -22,38 +24,83 @@ if (mode === 'alert-firing' || mode === 'alert-resolved') {
 }
 
 assert.ok(['record-receipt', 'verify-receipt'].includes(mode));
-const queue = await appRequest('/api/orders?status=confirmed', 200);
-const orderId = queue.items[0].id;
-const order = await appRequest(`/api/orders/${orderId}`, 200);
-const orderItemId = order.items[0].id;
+const buyer = await login('buyer-a@example.test', 'DEMO_CUSTOMER_A_PASSWORD', 'customer');
+const dispatch = await login('dispatch@example.test', 'DEMO_DISPATCH_PASSWORD', 'dispatch');
+const reference = 'Rollback rehearsal order';
 const truckCode = 'TRK-ROLLBACK';
 
 if (mode === 'record-receipt') {
-  const { id } = await appRequest('/api/shipments', 201, 'POST', 'truck', {
+  const home = await fetch(origin, { redirect: 'manual', signal: AbortSignal.timeout(5000) });
+  assert.equal(home.headers.get('location'), '/signin');
+  for (const path of ['/signin', '/customer', '/sales', '/dispatch']) {
+    assert.equal((await fetch(origin + path, { signal: AbortSignal.timeout(5000) })).status, 200);
+  }
+
+  const sales = await login('sales@example.test', 'DEMO_SALES_PASSWORD', 'sales');
+  const { items: products } = await appRequest('/api/products', 200, buyer);
+  const chair = products.find(({ sku }) => sku === 'CHR-01');
+  const promisedDate = new Date(Date.now() + 14 * 86400_000).toISOString().slice(0, 10);
+  const order = await appRequest('/api/orders', 201, buyer, 'POST', 'submit', {
+    reference, promisedDate, items: [{ productId: chair.id, orderedQty: 100 }],
+  });
+  const orderId = order.id;
+  const orderItemId = order.items[0].id;
+  assert.equal(order.status, 'submitted');
+  const confirmed = await appRequest(`/api/orders/${orderId}/confirm`, 200, sales, 'POST', 'confirm', {});
+  assert.equal(confirmed.status, 'confirmed');
+  await seedAcceptedOutput(orderItemId);
+
+  const { id } = await appRequest('/api/shipments', 201, dispatch, 'POST', 'truck', {
     orderId, truckCode, destination: 'Release rehearsal dock',
   });
   const shipment = `/api/shipments/${id}`;
-  await appRequest(`${shipment}/items`, 200, 'PUT', 'load', { items: [{ orderItemId, quantity: 50 }] });
-  await appRequest(`${shipment}/transition`, 200, 'POST', 'seal', { action: 'seal' });
-  await appRequest(`${shipment}/transition`, 200, 'POST', 'dispatch', { action: 'dispatch' });
-  await appRequest(`${shipment}/delivery`, 200, 'POST', 'receipt', {
+  await appRequest(`${shipment}/items`, 409, dispatch, 'PUT', 'load', { items: [{ orderItemId, quantity: 65 }] });
+  await appRequest(`${shipment}/items`, 200, dispatch, 'PUT', 'load', { items: [{ orderItemId, quantity: 50 }] });
+  await appRequest(`${shipment}/transition`, 200, dispatch, 'POST', 'seal', { action: 'seal' });
+  await appRequest(`${shipment}/transition`, 200, dispatch, 'POST', 'dispatch', { action: 'dispatch' });
+  await appRequest(`${shipment}/delivery`, 200, dispatch, 'POST', 'receipt', {
     receiverName: 'Rehearsal clerk',
     items: [{ orderItemId, deliveredQty: 48, damagedQty: 2, missingQty: 0 }],
   });
 }
 
-const shipments = await appRequest(`/api/shipments?orderId=${orderId}`, 200);
+const queue = await appRequest('/api/orders?status=confirmed', 200, dispatch);
+const { id: orderId } = queue.items.find((order) => order.reference === reference);
+const shipments = await appRequest(`/api/shipments?orderId=${orderId}`, 200, dispatch);
 const shipment = shipments.items.find((item) => item.truckCode === truckCode);
 assert.equal(shipment.status, 'dispatched');
 assert.equal(shipment.deliveryReceipt.outcome, 'delivery_exception');
 const [receiptItem] = shipment.deliveryReceipt.items;
 assert.deepEqual([receiptItem.deliveredQty, receiptItem.damagedQty, receiptItem.missingQty], [48, 2, 0]);
-const trackedOrder = await appRequest(`/api/orders/${orderId}`, 200);
-assert.equal(trackedOrder.items[0].dispatched, 50);
-console.log('The order and its delivery receipt are intact.');
+const trackedOrder = await appRequest(`/api/orders/${orderId}`, 200, buyer);
+const { toProduce, readyToLoad, loaded, dispatched } = trackedOrder.items[0];
+assert.deepEqual([toProduce, readyToLoad, loaded, dispatched], [40, 10, 0, 50]);
+const timeline = await appRequest(`/api/orders/${orderId}/timeline`, 200, buyer);
+assert.deepEqual(timeline.items.map(({ type }) => type), [
+  'SHIPMENT_DELIVERY_RECORDED', 'SHIPMENT_DISPATCHED', 'ORDER_CONFIRMED', 'ORDER_SUBMITTED',
+]);
+assert.doesNotMatch(JSON.stringify(timeline), /Rehearsal clerk|actorId/);
+const otherBuyer = await login('buyer-b@example.test', 'DEMO_CUSTOMER_B_PASSWORD', 'customer');
+await appRequest(`/api/orders/${orderId}`, 404, otherBuyer);
+console.log('Verified sign-in, customer privacy, and the intact order and receipt.');
 
-async function appRequest(path, status, method = 'GET', key, body) {
-  const headers = { Cookie: 'session=container-smoke' };
+async function login(email, passwordVariable, role) {
+  const password = process.env[passwordVariable];
+  assert.ok(password, `Missing ${passwordVariable}`);
+  const response = await fetch(origin + '/api/auth/login', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }), signal: AbortSignal.timeout(5000),
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).user.role, role);
+  const cookie = response.headers.get('set-cookie');
+  assert.match(cookie, /HttpOnly/i);
+  return cookie.split(';')[0];
+}
+
+async function appRequest(path, status, cookie, method = 'GET', key, body) {
+  const headers = { Cookie: cookie };
   if (body) {
     headers.Origin = origin;
     headers['Content-Type'] = 'application/json';
@@ -65,6 +112,22 @@ async function appRequest(path, status, method = 'GET', key, body) {
   const result = await response.json();
   assert.equal(response.status, status, JSON.stringify(result));
   return result;
+}
+
+async function seedAcceptedOutput(orderItemId) {
+  assert.ok(process.env.ORDERTRAIL_TEST_DATABASE_URL, 'Use a disposable test database.');
+  const pool = new pg.Pool({ connectionString: process.env.ORDERTRAIL_TEST_DATABASE_URL });
+  try {
+    // Usman's production endpoint will replace this fixture when available.
+    await pool.query(`
+      WITH batch AS (
+        INSERT INTO production_batches (id, order_item_id) VALUES ($1, $2) RETURNING id
+      )
+      INSERT INTO production_output (batch_id, accepted_qty) SELECT id, 60 FROM batch
+    `, [randomUUID(), orderItemId]);
+  } finally {
+    await pool.end();
+  }
 }
 
 async function getPrometheus(path) {

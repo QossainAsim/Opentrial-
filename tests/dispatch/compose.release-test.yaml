@@ -1,0 +1,7 @@
+services:
+  app:
+    environment:
+      ORDERTRAIL_LOCAL_HTTP: "1"
+  db:
+    ports:
+      - "127.0.0.1:55684:5432"

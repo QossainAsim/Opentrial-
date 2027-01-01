@@ -5,14 +5,6 @@ x-runtime: &runtime
   environment:
     APP_ORIGIN: ${APP_ORIGIN:?Set the browser-facing origin}
     DATABASE_URL: ${DATABASE_URL:?Set the PostgreSQL connection URL}
-    ORDERTRAIL_RUNTIME_MODULE: /app/runtime/modules/${ORDERTRAIL_RUNTIME_ENTRY:-index.mjs}
-  volumes:
-    - type: bind
-      source: ${ORDERTRAIL_RUNTIME_DIR:?Set the path to the runtime modules}
-      target: /app/runtime/modules
-      read_only: true
-      bind:
-        create_host_path: false
 
 services:
   app:
@@ -29,7 +21,7 @@ services:
   migrate:
     <<: *runtime
     profiles: [tools]
-    command: ["node", "/app/runtime/modules/migrate.mjs"]
+    command: ["node", "apps/api/src/customer-sales/migrate.mjs"]
 
   db:
     image: postgres:16

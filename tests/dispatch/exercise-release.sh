@@ -4,18 +4,22 @@ set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 deploy_dir=$root/ops/deploy
 export COMPOSE_PROJECT_NAME=ordertrail-app-release-ci
-export ORDERTRAIL_RUNTIME_DIR="$root/tests/dispatch"
-export ORDERTRAIL_RUNTIME_ENTRY=container-runtime.mjs
+export COMPOSE_FILE="$deploy_dir/compose.yaml:$root/tests/dispatch/compose.release-test.yaml"
 export ORDERTRAIL_PORT=6182 APP_ORIGIN=http://127.0.0.1:6182
 export POSTGRES_USER=release_ci POSTGRES_DB=release_ci POSTGRES_PASSWORD=release-ci-only
 export DATABASE_URL=postgresql://release_ci:release-ci-only@db:5432/release_ci
+export ORDERTRAIL_TEST_DATABASE_URL=postgresql://release_ci:release-ci-only@127.0.0.1:55684/release_ci
 export GRAFANA_PASSWORD=release-ci-only
+export DEMO_CUSTOMER_A_PASSWORD="$(openssl rand -hex 18)"
+export DEMO_CUSTOMER_B_PASSWORD="$(openssl rand -hex 18)"
+export DEMO_SALES_PASSWORD="$(openssl rand -hex 18)"
+export DEMO_DISPATCH_PASSWORD="$(openssl rand -hex 18)"
 tested_image=${ORDERTRAIL_IMAGE:?Set the tested OrderTrail image}
 tested_commit=${RELEASE_COMMIT:?Set the tested OrderTrail commit}
 second_image=ordertrail-app:release-rehearsal
 second_commit=${tested_commit}-rehearsal
 
-compose() { docker compose -f "$deploy_dir/compose.yaml" "$@"; }
+compose() { docker compose "$@"; }
 cleanup() {
   status=$?
   if [ "$status" -ne 0 ]; then compose logs --no-color || true; fi
@@ -25,6 +29,9 @@ trap cleanup EXIT
 
 docker build --build-arg "RELEASE_COMMIT=$second_commit" -t "$second_image" "$root"
 sh "$deploy_dir/release.sh" "$tested_image" "$tested_commit"
+compose exec -T -e ORDERTRAIL_PROVISION_DISPOSABLE=yes -e DEMO_CUSTOMER_A_PASSWORD \
+  -e DEMO_CUSTOMER_B_PASSWORD -e DEMO_SALES_PASSWORD -e DEMO_DISPATCH_PASSWORD \
+  app node apps/api/src/customer-sales/provision-demo.mjs
 node "$root/tests/dispatch/release-smoke.mjs" record-receipt
 sh "$deploy_dir/release.sh" "$second_image" "$second_commit"
 node "$root/tests/dispatch/release-smoke.mjs" verify-receipt

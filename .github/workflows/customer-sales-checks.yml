@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [integration, main]
   push:
-    branches: [feat/customer-orders]
+    branches: [feat/customer-orders, feat/qossain-runtime-integration]
 
 permissions:
   contents: read
