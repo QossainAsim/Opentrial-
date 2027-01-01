@@ -9,6 +9,11 @@ const statusLabel = { open: 'Open', sealed: 'Sealed', dispatched: 'Dispatched', 
 const number = new Intl.NumberFormat('en');
 const emptyReply = { error: '', success: '' };
 const deliveryFields = [['deliveredQty', 'Delivered'], ['damagedQty', 'Damaged'], ['missingQty', 'Missing']];
+const attachments = [
+  { kind: 'photo', label: 'Delivery photo', formats: 'JPEG or PNG', accept: 'image/jpeg,image/png' },
+  { kind: 'signed-slip', label: 'Signed delivery slip', formats: 'PDF, JPEG or PNG', accept: 'application/pdf,image/jpeg,image/png' },
+];
+const maxAttachmentBytes = 3 * 1024 * 1024;
 
 async function readBoard(orderId, signal) {
   const [order, loads] = await Promise.all([api.order(orderId, signal), api.loads(orderId, signal)]);
@@ -66,16 +71,17 @@ export function DispatchDesk() {
     setRefreshCount((count) => count + 1);
   }
 
-  async function mutate(route, data, success) {
+  async function mutate(route, data, success, files = {}) {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
     setMessage(emptyReply);
     const signature = JSON.stringify([route, data]);
-    const key = retry.current?.signature === signature ? retry.current.key : crypto.randomUUID();
-    retry.current = { signature, key };
+    const sameFiles = attachments.every(({ kind }) => files[kind] === retry.current?.files[kind]);
+    const key = retry.current?.signature === signature && sameFiles ? retry.current.key : crypto.randomUUID();
+    retry.current = { signature, key, files };
     try {
-      const saved = await api.write(route, data, key);
+      const saved = await api.write(route, data, key, files);
       retry.current = null;
       setSelectedId(saved.id);
       setForm(false);
@@ -131,8 +137,8 @@ export function DispatchDesk() {
             {selected && <Manifest key={selected.id} load={selected} order={board.order} busy={busy}
               onSave={(items) => mutate(api.manifest(selected.id), { items }, 'Manifest saved.')}
               onTransition={(action) => mutate(api.transition(selected.id), { action }, action === 'dispatch' ? 'Truck dispatched.' : action === 'seal' ? 'Manifest sealed.' : 'Load cancelled. Reserved units are available again.')}
-              onDelivery={(receipt) => mutate(api.delivery(selected.id), receipt,
-                receipt.items.some((item) => item.damagedQty || item.missingQty) ? 'Delivery recorded with an exception.' : 'Delivery recorded.')}/>}
+              onDelivery={(receipt, files) => mutate(api.delivery(selected.id), receipt,
+                receipt.items.some((item) => item.damagedQty || item.missingQty) ? 'Delivery recorded with an exception.' : 'Delivery recorded.', files)}/>}
           </> : !form && <div className="blank"><h3>No loads yet</h3><p>Open a load to assign available units to a truck.</p></div>}
         </section>}
       </div>}
@@ -195,7 +201,7 @@ function Manifest({ load, order, busy, onSave, onTransition, onDelivery }) {
   return <>
     {manifest}
     {load.status === 'dispatched' && (load.deliveryReceipt
-      ? <DeliverySummary receipt={load.deliveryReceipt} order={order} />
+      ? <DeliverySummary shipmentId={load.id} receipt={load.deliveryReceipt} order={order} />
       : <DeliveryForm load={load} order={order} busy={busy} onSubmit={onDelivery} />)}
   </>;
 }
@@ -203,6 +209,7 @@ function Manifest({ load, order, busy, onSave, onTransition, onDelivery }) {
 function DeliveryForm({ load, order, busy, onSubmit }) {
   const [receiverName, setReceiverName] = useState('');
   const [notes, setNotes] = useState('');
+  const [files, setFiles] = useState({});
   const [counts, setCounts] = useState(() => Object.fromEntries(load.items.map((item) => [item.orderItemId, {
     deliveredQty: item.quantity, damagedQty: 0, missingQty: 0,
   }])));
@@ -219,11 +226,13 @@ function DeliveryForm({ load, order, busy, onSubmit }) {
     return values.every((count) => Number.isInteger(count) && count >= 0)
       && deliveredQty + damagedQty + missingQty === load.items[index].quantity;
   });
+  const invalidFile = attachments.find(({ kind }) => files[kind] &&
+    (files[kind].size === 0 || files[kind].size > maxAttachmentBytes));
 
   return <form className="delivery" aria-labelledby="delivery-heading" onSubmit={(event) => {
     event.preventDefault();
-    if (busy || !receiverName.trim() || !balanced) return;
-    onSubmit({ receiverName, notes, items });
+    if (busy || !receiverName.trim() || !balanced || invalidFile) return;
+    onSubmit({ receiverName, notes, items }, files);
   }}>
     <h3 id="delivery-heading">Record proof of delivery</h3>
     <p className="delivery-help">Record the units received for each product. The counts must match the truck manifest.</p>
@@ -238,15 +247,32 @@ function DeliveryForm({ load, order, busy, onSubmit }) {
       </tr>)}</tbody>
     </table>
     <label>Delivery note<textarea maxLength="2000" value={notes} onChange={(event) => setNotes(event.target.value)} disabled={busy} /></label>
+    <fieldset className="delivery-evidence" aria-describedby="delivery-evidence-help" disabled={busy}>
+      <legend>Delivery attachments <small>Optional</small></legend>
+      <p id="delivery-evidence-help" className="delivery-help">Dispatch staff only. Up to 3 MB per file.</p>
+      {attachments.map(({ kind, label, formats, accept }) => <div className="delivery-evidence-field" key={kind}>
+        <label>{label} <small>({formats})</small>
+          <input type="file" name={kind} accept={accept} aria-invalid={invalidFile?.kind === kind}
+            onChange={(event) => setFiles({ ...files, [kind]: event.target.files[0] })} />
+        </label>
+        {files[kind] && <button className="button text" type="button" aria-label={`Remove ${label.toLowerCase()}`}
+          onClick={(event) => {
+            event.currentTarget.form.elements.namedItem(kind).value = '';
+            setFiles({ ...files, [kind]: undefined });
+          }}>Remove</button>}
+      </div>)}
+      {invalidFile && <p role="alert" className="notice error">{invalidFile.label} must contain data and be 3 MB or smaller.</p>}
+    </fieldset>
     {!balanced && <p role="status" className="delivery-help">Use whole numbers that add up to the shipped quantity for each product.</p>}
-    <button className="button primary" type="submit" disabled={busy || !receiverName.trim() || !balanced}>Save delivery receipt</button>
+    <button className="button primary" type="submit" disabled={busy || !receiverName.trim() || !balanced || !!invalidFile}>Save delivery receipt</button>
   </form>;
 }
 
-function DeliverySummary({ receipt, order }) {
+function DeliverySummary({ shipmentId, receipt, order }) {
   const products = new Map(order.items.map((item) => [item.id, item]));
   const totals = receipt.items.reduce((sum, item) => ({ delivered: sum.delivered + item.deliveredQty,
     damaged: sum.damaged + item.damagedQty, missing: sum.missing + item.missingQty }), { delivered: 0, damaged: 0, missing: 0 });
+  const files = attachments.filter(({ kind }) => receipt.attachments?.includes(kind));
   return <section className="delivery receipt" aria-labelledby="receipt-heading">
     <h3 id="receipt-heading">Delivery receipt</h3>
     <p><strong>{receipt.outcome === 'delivered' ? 'Delivered in full' : 'Delivery exception recorded'}</strong>
@@ -259,5 +285,10 @@ function DeliverySummary({ receipt, order }) {
       <tfoot><tr><th scope="row">Total units</th><td>{number.format(totals.delivered)}</td><td>{number.format(totals.damaged)}</td><td>{number.format(totals.missing)}</td></tr></tfoot>
     </table>
     {receipt.notes && <p className="receipt-notes">{receipt.notes}</p>}
+    {files.length > 0 && <ul className="receipt-evidence" aria-label="Delivery attachments">
+      {files.map(({ kind, label }) => <li key={kind}>
+        <a href={api.evidenceUrl(shipmentId, kind)} download>Download {label.toLowerCase()}</a>
+      </li>)}
+    </ul>}
   </section>;
 }

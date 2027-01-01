@@ -23,9 +23,18 @@ export const api = {
   manifest: (id) => ({ method: 'PUT', path: `${shipment(id)}/items` }),
   transition: (id) => ({ method: 'POST', path: `${shipment(id)}/transition` }),
   delivery: (id) => ({ method: 'POST', path: `${shipment(id)}/delivery` }),
-  write: ({ method, path }, body, key) => request(path, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
-    body: JSON.stringify(body),
-  }),
+  evidenceUrl: (id, kind) => `/api${shipment(id)}/delivery/evidence/${encodeURIComponent(kind)}`,
+  write: ({ method, path }, body, key, files = {}) => {
+    const headers = { 'Idempotency-Key': key };
+    const json = JSON.stringify(body);
+    const parts = Object.entries(files).filter(([, file]) => file);
+    if (!parts.length) {
+      headers['Content-Type'] = 'application/json';
+      return request(path, { method, headers, body: json });
+    }
+    const upload = new FormData();
+    upload.set('receipt', json);
+    for (const [kind, file] of parts) upload.set(kind, file);
+    return request(path, { method, headers, body: upload });
+  },
 };

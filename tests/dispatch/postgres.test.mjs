@@ -6,12 +6,14 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
 import { createDispatchService } from '../../apps/api/src/dispatch/service.mjs';
 import { createDispatchHandler } from '../../apps/api/src/dispatch/http.mjs';
+import { deliveryPhoto, signedDeliverySlip } from './delivery-files.mjs';
 
 const url = process.env.ORDERTRAIL_TEST_DATABASE_URL;
 const postgres = { skip: url ? false : 'Set ORDERTRAIL_TEST_DATABASE_URL to run the PostgreSQL tests.' };
 const migration = await readFile(new URL('../../db/migrations/030_dispatch.sql', import.meta.url), 'utf8');
 const idempotencyMigration = await readFile(new URL('../../db/migrations/040_idempotency.sql', import.meta.url), 'utf8');
 const deliveryMigration = await readFile(new URL('../../db/migrations/050_delivery_receipts.sql', import.meta.url), 'utf8');
+const evidenceMigration = await readFile(new URL('../../db/migrations/060_delivery_evidence.sql', import.meta.url), 'utf8');
 
 async function fixture(t, { rejectEvents = false } = {}) {
   const schema = `dispatch_test_${randomUUID().replaceAll('-', '')}`;
@@ -37,6 +39,7 @@ async function fixture(t, { rejectEvents = false } = {}) {
   await pool.query(migration);
   await pool.query(idempotencyMigration);
   await pool.query(deliveryMigration);
+  await pool.query(evidenceMigration);
   const [order, item, batch, actor, otherOrder, otherItem] = Array.from({ length: 6 }, () => randomUUID());
   await pool.query("INSERT INTO orders VALUES ($1, 'confirmed'), ($2, 'submitted')", [order, otherOrder]);
   await pool.query('INSERT INTO order_items VALUES ($1, $2), ($3, $4)', [item, order, otherItem, otherOrder]);
@@ -45,7 +48,7 @@ async function fixture(t, { rejectEvents = false } = {}) {
   const service = createDispatchService({
     pool,
     appendOrderEvent: async (client, event) => {
-      if (rejectEvents) throw new Error('The audit writer is unavailable.');
+      if (rejectEvents === true || rejectEvents === event.type) throw new Error('The audit writer is unavailable.');
       await client.query('INSERT INTO order_events VALUES ($1, $2, $3, $4, $5)',
         [event.orderId, event.actorId, event.type, event.visibility, event.details]);
     },
@@ -163,14 +166,17 @@ test('delivery receipts balance every manifest line, preserve dispatch totals, a
   await assert.rejects(service.recordDelivery(actor, shipment.id, { ...receipt, items: [
     { ...receipt.items[0], deliveredQty: 47 },
   ] }, 'bad-total'), { status: 422, code: 'DELIVERY_QTY_MISMATCH' });
+  const files = { photo: deliveryPhoto, 'signed-slip': signedDeliverySlip };
   const [saved, retry] = await Promise.all([
-    service.recordDelivery(actor, shipment.id, receipt, 'delivery-1'),
-    service.recordDelivery(actor, shipment.id, receipt, 'delivery-1'),
+    service.recordDelivery(actor, shipment.id, receipt, 'delivery-1', files),
+    service.recordDelivery(actor, shipment.id, receipt, 'delivery-1', files),
   ]);
   assert.deepEqual(saved, retry);
   assert.equal(saved.status, 'dispatched');
   assert.equal(saved.deliveryReceipt.outcome, 'delivery_exception');
   assert.equal(saved.deliveryReceipt.receiverName, 'Receiving Desk');
+  assert.deepEqual(saved.deliveryReceipt.attachments, ['photo', 'signed-slip']);
+  assert.equal((await pool.query('SELECT kind FROM shipment_delivery_evidence')).rowCount, 2);
   assert.deepEqual(saved.deliveryReceipt.items[0], { orderItemId: item, deliveredQty: 48, damagedQty: 2, missingQty: 0 });
   await assert.rejects(service.recordDelivery(actor, shipment.id, receipt, 'delivery-2'),
     { status: 409, code: 'DELIVERY_ALREADY_RECORDED' });
@@ -196,6 +202,28 @@ test('an intact delivery is recorded as delivered and cannot be recorded before 
   await service.transition(actor, shipment.id, 'seal');
   await service.transition(actor, shipment.id, 'dispatch');
   assert.equal((await service.recordDelivery(actor, shipment.id, input, 'intact')).deliveryReceipt.outcome, 'delivered');
+});
+
+test('a failed delivery audit rolls back the receipt and both evidence files', postgres, async (t) => {
+  const { pool, service, open, load, item, actor } = await fixture(t, { rejectEvents: 'SHIPMENT_DELIVERY_DETAILS' });
+  const shipment = await open('TRK-3');
+  await load(shipment, 50);
+  await service.transition(actor, shipment.id, 'seal');
+  await service.transition(actor, shipment.id, 'dispatch');
+  const input = { receiverName: 'Receiving Desk', items: [
+    { orderItemId: item, deliveredQty: 50, damagedQty: 0, missingQty: 0 },
+  ] };
+  await assert.rejects(service.recordDelivery(actor, shipment.id, input, 'receipt-failed', {
+    photo: deliveryPhoto, 'signed-slip': signedDeliverySlip,
+  }), /audit writer is unavailable/);
+  const { rows: [state] } = await pool.query(`
+    SELECT (SELECT count(*)::int FROM shipment_delivery_receipts) AS receipts,
+           (SELECT count(*)::int FROM shipment_delivery_items) AS items,
+           (SELECT count(*)::int FROM shipment_delivery_evidence) AS files,
+           (SELECT count(*)::int FROM order_events WHERE type = 'SHIPMENT_DELIVERY_RECORDED') AS public_events,
+           (SELECT count(*)::int FROM idempotency_requests WHERE request_key = 'receipt-failed') AS replay_records
+  `);
+  assert.deepEqual(state, { receipts: 0, items: 0, files: 0, public_events: 0, replay_records: 0 });
 });
 
 async function waitForAllocations(pool, schema) {

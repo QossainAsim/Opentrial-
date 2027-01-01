@@ -11,6 +11,7 @@ The adapter requires `Idempotency-Key` for writes and the service stores success
 | `replaceManifest(actorId, shipmentId, items)` | `PUT /api/shipments/{shipmentId}/items` |
 | `transition(actorId, shipmentId, action)` | `POST /api/shipments/{shipmentId}/transition` |
 | `recordDelivery(actorId, shipmentId, { receiverName, notes, items })` | `POST /api/shipments/{shipmentId}/delivery` |
+| `getDeliveryEvidence(shipmentId, kind)` | `GET /api/shipments/{shipmentId}/delivery/evidence/{kind}` |
 
 The delivery write requires one nonnegative delivered/damaged/missing breakdown
 for every manifest line. Those counts must equal the departed quantity on that
@@ -19,6 +20,12 @@ idempotency key return the saved result. It writes the receipt and both public
 summary and staff detail timeline events in the same transaction. It does not
 change shipment stock totals. Apply `050_delivery_receipts.sql` after the
 dispatch and idempotency migrations.
+
+Apply `060_delivery_evidence.sql` to enable delivery photo and signed-slip
+downloads. The multipart receipt request accepts one `photo` and one
+`signed-slip` alongside the `receipt` JSON part, with a 3 MB limit per file.
+Files, receipt and replay record commit together. Downloads require a verified
+dispatch session. See the [receipt plan](proof-of-delivery-plan.md).
 
 The dispatch migration depends on `orders(id, status)` and `order_items(id, order_id)`. Availability reads `production_batches(id, order_item_id)` and `production_output(batch_id, accepted_qty)`. Confirm the final migration names and run order with Usman. When adjusting accepted output, production must take the same order-item lock before writing, in the same transaction. Dispatch locks its shipment first, then all affected order items in ascending ID order. [PostgreSQL row-level locks](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS)
 
@@ -36,7 +43,7 @@ npm test --prefix tests/dispatch
 
 Use a PostgreSQL test database and a test user with permission to create a disposable schema. Every integration test creates its own schema and drops that specific schema afterwards. Without `ORDERTRAIL_TEST_DATABASE_URL`, the rule tests run and the PostgreSQL cases report as skipped.
 
-The integration workflow runs the same checks with a PostgreSQL 16 service. The fixture dispatches 50 of 60 accepted chairs and records 48 delivered and two damaged. It verifies receipt replay, customer timeline access, and staff privacy. It then adds 40 accepted chairs and dispatches the final 50, leaving 100 dispatched and zero units in earlier stages.
+The integration workflow runs the same checks with a PostgreSQL 16 service. The fixture dispatches 50 of 60 accepted chairs and records 48 delivered and two damaged with both attachments. It verifies receipt replay, dispatch-only downloads and customer timeline privacy. It then adds 40 accepted chairs and dispatches the final 50, leaving 100 dispatched and zero units in earlier stages.
 
 ## Preview the manifest screen
 

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { deliveryInput, DispatchError, manifestItems, shipmentTransition, validId } from './rules.mjs';
 import { replayOrRun } from './replay.mjs';
+import { validateEvidence } from './delivery-evidence.mjs';
 
 const shipmentProjection = `
   SELECT s.id, s.order_id AS "orderId", s.reference, s.truck_code AS "truckCode", s.destination,
@@ -12,7 +13,9 @@ const shipmentProjection = `
              'items', COALESCE((SELECT jsonb_agg(jsonb_build_object(
                  'orderItemId', di.order_item_id, 'deliveredQty', di.delivered_qty,
                  'damagedQty', di.damaged_qty, 'missingQty', di.missing_qty
-               ) ORDER BY di.order_item_id) FROM shipment_delivery_items di WHERE di.shipment_id = r.shipment_id), '[]'::jsonb)
+               ) ORDER BY di.order_item_id) FROM shipment_delivery_items di WHERE di.shipment_id = r.shipment_id), '[]'::jsonb),
+             'attachments', COALESCE((SELECT jsonb_agg(e.kind ORDER BY e.kind) FROM shipment_delivery_evidence e
+               WHERE e.shipment_id = r.shipment_id), '[]'::jsonb)
            ) FROM shipment_delivery_receipts r WHERE r.shipment_id = s.id) AS "deliveryReceipt"
     FROM shipments s LEFT JOIN shipment_items i ON i.shipment_id = s.id
 `;
@@ -119,12 +122,25 @@ export function createDispatchService({ pool, appendOrderEvent }) {
       });
     },
 
-    async recordDelivery(actorId, shipmentId, input, key) {
+    async getDeliveryEvidence(shipmentId, kind) {
+      const { rows: [file] } = await pool.query(
+        'SELECT media_type AS "mediaType", content FROM shipment_delivery_evidence WHERE shipment_id = $1 AND kind = $2',
+        [validId(shipmentId), kind],
+      );
+      if (!file) throw new DispatchError(404, 'DELIVERY_FILE_NOT_FOUND', 'Delivery attachment not found.');
+      return file;
+    },
+
+    async recordDelivery(actorId, shipmentId, input, key, files) {
       const actor = validId(actorId);
       const id = validId(shipmentId);
       const receipt = deliveryInput(input);
+      const evidence = validateEvidence(files);
       const normalized = [...receipt.items].sort(([a], [b]) => a.localeCompare(b));
-      return write(actor, 'dispatch.recordDelivery', key, [id, receipt.receiverName, receipt.notes, normalized], async (client) => {
+      const fingerprint = [id, receipt.receiverName, receipt.notes, normalized];
+      // Preserve the fingerprint of existing JSON-only delivery requests.
+      if (evidence.length) fingerprint.push(evidence.map(({ kind, digest }) => [kind, digest]));
+      return write(actor, 'dispatch.recordDelivery', key, fingerprint, async (client) => {
         const shipment = await lockShipment(client, id);
         if (shipment.status !== 'dispatched') {
           throw new DispatchError(409, 'SHIPMENT_NOT_DISPATCHED', 'Record delivery only after the truck has departed.');
@@ -153,6 +169,12 @@ export function createDispatchService({ pool, appendOrderEvent }) {
             `INSERT INTO shipment_delivery_items (shipment_id, order_item_id, delivered_qty, damaged_qty, missing_qty)
              VALUES ($1, $2, $3, $4, $5)`,
             [id, orderItemId, counts.deliveredQty, counts.damagedQty, counts.missingQty],
+          );
+        }
+        for (const { kind, mediaType, bytes } of evidence) {
+          await client.query(
+            'INSERT INTO shipment_delivery_evidence (shipment_id, kind, media_type, content) VALUES ($1, $2, $3, $4)',
+            [id, kind, mediaType, bytes],
           );
         }
         const totals = [...receipt.items.values()].reduce((sum, item) => ({

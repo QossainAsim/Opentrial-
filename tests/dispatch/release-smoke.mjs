@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 import pg from 'pg';
+import { deliveryPhoto, deliveryUpload, signedDeliverySlip } from './delivery-files.mjs';
 
 const mode = process.argv[2];
 const origin = process.env.APP_ORIGIN;
@@ -58,10 +59,11 @@ if (mode === 'record-receipt') {
   await appRequest(`${shipment}/items`, 200, dispatch, 'PUT', 'load', { items: [{ orderItemId, quantity: 50 }] });
   await appRequest(`${shipment}/transition`, 200, dispatch, 'POST', 'seal', { action: 'seal' });
   await appRequest(`${shipment}/transition`, 200, dispatch, 'POST', 'dispatch', { action: 'dispatch' });
-  await appRequest(`${shipment}/delivery`, 200, dispatch, 'POST', 'receipt', {
+  const receipt = {
     receiverName: 'Rehearsal clerk',
     items: [{ orderItemId, deliveredQty: 48, damagedQty: 2, missingQty: 0 }],
-  });
+  };
+  await appRequest(`${shipment}/delivery`, 200, dispatch, 'POST', 'receipt', deliveryUpload(receipt));
 }
 
 const queue = await appRequest('/api/orders?status=confirmed', 200, dispatch);
@@ -70,6 +72,14 @@ const shipments = await appRequest(`/api/shipments?orderId=${orderId}`, 200, dis
 const shipment = shipments.items.find((item) => item.truckCode === truckCode);
 assert.equal(shipment.status, 'dispatched');
 assert.equal(shipment.deliveryReceipt.outcome, 'delivery_exception');
+assert.deepEqual(shipment.deliveryReceipt.attachments, ['photo', 'signed-slip']);
+for (const [kind, content] of [['photo', deliveryPhoto], ['signed-slip', signedDeliverySlip]]) {
+  const path = `/api/shipments/${shipment.id}/delivery/evidence/${kind}`;
+  await appRequest(path, 403, buyer);
+  const response = await fetch(origin + path, { headers: { Cookie: dispatch }, signal: AbortSignal.timeout(5000) });
+  assert.equal(response.status, 200);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), content);
+}
 const [receiptItem] = shipment.deliveryReceipt.items;
 assert.deepEqual([receiptItem.deliveredQty, receiptItem.damagedQty, receiptItem.missingQty], [48, 2, 0]);
 const trackedOrder = await appRequest(`/api/orders/${orderId}`, 200, buyer);
@@ -79,10 +89,10 @@ const timeline = await appRequest(`/api/orders/${orderId}/timeline`, 200, buyer)
 assert.deepEqual(timeline.items.map(({ type }) => type), [
   'SHIPMENT_DELIVERY_RECORDED', 'SHIPMENT_DISPATCHED', 'ORDER_CONFIRMED', 'ORDER_SUBMITTED',
 ]);
-assert.doesNotMatch(JSON.stringify(timeline), /Rehearsal clerk|actorId/);
+assert.doesNotMatch(JSON.stringify(timeline), /Rehearsal clerk|actorId|attachments|signed-slip/);
 const otherBuyer = await login('buyer-b@example.test', 'DEMO_CUSTOMER_B_PASSWORD', 'customer');
 await appRequest(`/api/orders/${orderId}`, 404, otherBuyer);
-console.log('Verified sign-in, customer privacy, and the intact order and receipt.');
+console.log('Verified real sign-in, customer privacy, and the intact order, receipt and attachments.');
 
 async function login(email, passwordVariable, role) {
   const password = process.env[passwordVariable];
@@ -103,11 +113,11 @@ async function appRequest(path, status, cookie, method = 'GET', key, body) {
   const headers = { Cookie: cookie };
   if (body) {
     headers.Origin = origin;
-    headers['Content-Type'] = 'application/json';
+    if (!(body instanceof FormData)) headers['Content-Type'] = 'application/json';
     headers['Idempotency-Key'] = `release-test-${key}`;
   }
   const response = await fetch(origin + path, {
-    method, headers, body: JSON.stringify(body), signal: AbortSignal.timeout(5000),
+    method, headers, body: body instanceof FormData ? body : JSON.stringify(body), signal: AbortSignal.timeout(5000),
   });
   const result = await response.json();
   assert.equal(response.status, status, JSON.stringify(result));

@@ -79,7 +79,7 @@ test('PostgreSQL order repository: concurrent submission replay, confirmation, s
   const pool = new pg.Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}` });
   try {
     await admin.query(`CREATE SCHEMA ${schema}`);
-    for (const name of ['001_customer_orders.sql', '030_dispatch.sql', '040_idempotency.sql', '050_delivery_receipts.sql']) {
+    for (const name of ['001_customer_orders.sql', '030_dispatch.sql', '040_idempotency.sql', '050_delivery_receipts.sql', '060_delivery_evidence.sql']) {
       await pool.query(await readFile(new URL(`../../../../db/migrations/${name}`, import.meta.url), 'utf8'));
     }
     const customer = { id: randomUUID(), role: 'customer', customerId: randomUUID() };

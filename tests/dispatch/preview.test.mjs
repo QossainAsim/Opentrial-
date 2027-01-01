@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadTracking } from '../../apps/web/src/orders/tracking-api.mjs';
 import { customerId, demoActor, orderId } from './demo-fixture.mjs';
+import { deliveryPhoto, deliveryUpload, signedDeliverySlip } from './delivery-files.mjs';
 import { startDispatchPreview } from './preview-server.mjs';
 
 const databaseUrl = process.env.ORDERTRAIL_TEST_DATABASE_URL;
 
-test('dispatch and customer tracking share shipment and delivery data', {
+test('dispatch saves delivery evidence privately across the two-truck workflow', {
   skip: !databaseUrl && 'Set ORDERTRAIL_TEST_DATABASE_URL to run the preview checks.',
 }, async (t) => {
   const customer = { id: '3b1fe849-6a85-4464-9f7a-33867f8d0010', role: 'customer', customerId };
@@ -52,10 +53,46 @@ test('dispatch and customer tracking share shipment and delivery data', {
     notes: 'Staff claim file only',
     items: [{ orderItemId: item.id, deliveredQty: 48, damagedQty: 2, missingQty: 0 }],
   };
+  const upload = (form, session = 'dispatch') => fetch(preview.url + `${shipment}/delivery`, {
+    method: 'POST', headers: { 'Idempotency-Key': 'receipt', Origin: preview.url, Cookie: `session=${session}` }, body: form,
+  });
+  assert.equal((await upload(deliveryUpload(delivery), 'owner')).status, 403);
+  const invalid = await upload(deliveryUpload(delivery, { photo: Buffer.from('<svg></svg>') }));
+  assert.equal(invalid.status, 422);
+  assert.equal((await invalid.json()).error.code, 'INVALID_DELIVERY_FILE');
+  const large = await upload(deliveryUpload(delivery, { photo: Buffer.alloc(3 * 1024 * 1024 + 1) }));
+  assert.equal(large.status, 413);
+  assert.equal((await large.json()).error.code, 'DELIVERY_FILE_TOO_LARGE');
+  const requestTooLarge = await upload(deliveryUpload(delivery, { photo: Buffer.alloc(7 * 1024 * 1024) }));
+  assert.equal(requestTooLarge.status, 413);
+  const duplicate = deliveryUpload(delivery);
+  duplicate.append('photo', new Blob([deliveryPhoto]), 'second.png');
+  assert.equal((await upload(duplicate)).status, 422);
   for (let attempt = 0; attempt < 2; attempt++) {
-    const response = await write('POST', `${shipment}/delivery`, 'receipt', delivery);
+    const response = await upload(deliveryUpload(delivery));
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).deliveryReceipt.outcome, 'delivery_exception');
+    const { deliveryReceipt } = await response.json();
+    assert.equal(deliveryReceipt.outcome, 'delivery_exception');
+    assert.deepEqual(deliveryReceipt.attachments, ['photo', 'signed-slip']);
+  }
+  const changed = await upload(deliveryUpload(delivery, { photo: Buffer.concat([deliveryPhoto, Buffer.from([0])]) }));
+  assert.equal(changed.status, 409);
+  assert.equal((await changed.json()).error.code, 'IDEMPOTENCY_KEY_REUSED');
+
+  for (const [kind, bytes, mediaType, extension] of [
+    ['photo', deliveryPhoto, 'image/png', 'png'],
+    ['signed-slip', signedDeliverySlip, 'application/pdf', 'pdf'],
+  ]) {
+    const path = `${shipment}/delivery/evidence/${kind}`;
+    assert.equal((await read(path, 'owner')).status, 403);
+    assert.equal((await read(path, 'expired')).status, 401);
+    const response = await read(path);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), mediaType);
+    assert.equal(response.headers.get('content-disposition'), `attachment; filename="delivery-${kind}.${extension}"`);
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
   }
 
   const tracking = await loadTracking(orderId, { fetcher: (path) => read(path, 'owner') });
@@ -64,7 +101,7 @@ test('dispatch and customer tracking share shipment and delivery data', {
   assert.deepEqual([toProduce, readyToLoad, loaded, dispatched], [40, 10, 0, 50]);
   assert.deepEqual(tracking.events.map((event) => event.type), ['SHIPMENT_DELIVERY_RECORDED', 'SHIPMENT_DISPATCHED']);
   assert.match(tracking.events[0].message, /48 delivered, 2 damaged, 0 missing/);
-  assert.doesNotMatch(JSON.stringify(tracking.events), /Receiving clerk|Staff claim file only|actorId/);
+  assert.doesNotMatch(JSON.stringify(tracking.events), /Receiving clerk|Staff claim file only|actorId|attachments|signed-slip/);
 
   const shipments = `/api/shipments?orderId=${orderId}`;
   const staff = await (await read(shipments)).json();
@@ -91,6 +128,7 @@ test('dispatch and customer tracking share shipment and delivery data', {
   assert.equal((await write('POST', `${secondShipment}/delivery`, 'receipt-2', {
     receiverName: 'Receiving clerk', items: [{ orderItemId: item.id, deliveredQty: 50, damagedQty: 0, missingQty: 0 }],
   })).status, 200);
+  assert.equal((await read(`${secondShipment}/delivery/evidence/photo`)).status, 404);
 
   const completed = await loadTracking(orderId, { fetcher: (path) => read(path, 'owner') });
   assert.equal(completed.kind, 'ready');

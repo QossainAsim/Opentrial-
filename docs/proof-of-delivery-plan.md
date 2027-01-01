@@ -12,6 +12,8 @@ manifest ownership.
 1. A dispatch user opens a shipment already marked `dispatched`.
 2. They record the receiving person's name, optional note, and a breakdown for
    every manifest line: delivered, damaged, and missing whole units.
+   They can attach one delivery photo (JPEG or PNG) and one already signed delivery slip
+   (PDF, JPEG or PNG). Each file can be up to 3 MB.
 3. For each line, the three quantities must add up to the quantity that left on
    that truck. A receipt is saved once; an idempotent retry returns the saved
    receipt.
@@ -26,9 +28,8 @@ manifest ownership.
 
 - Add `db/migrations/050_delivery_receipts.sql`, with one receipt per shipment
   and one quantity row per shipment item. Use foreign keys, positive/nonnegative
-  integer checks, uniqueness and timestamps. Keep proof as structured counts
-  and text in this iteration; photo/file uploads require a separately chosen
-  storage service and access policy.
+  integer checks, uniqueness and timestamps. Apply `060_delivery_evidence.sql`
+  to store the optional files with the receipt in PostgreSQL.
 - Extend `POST /api/shipments/{shipmentId}/delivery` for dispatch users. Request:
 
   ```json
@@ -45,6 +46,13 @@ manifest ownership.
   receiver name, exactly one input row for each manifest item, and an exact
   quantity balance per item. Return `409` for a shipment not dispatched or
   already receipted; return `422` for invalid or unbalanced quantities.
+- For attachments, send `multipart/form-data` with the existing JSON in the
+  `receipt` field and files under `photo` and `signed-slip`. JSON-only receipt
+  requests still work. The retry compares the receipt data and file bytes.
+- The receipt lists attachment types for dispatch staff. They can download
+  a file at `GET /api/shipments/{shipmentId}/delivery/evidence/{kind}`.
+  Customer views and timeline events omit attachment information. Attachments
+  follow the saved receipt's immutability rule.
 - Save receipt, public/staff timeline events, and idempotency
   response in one PostgreSQL transaction. The transition endpoint and shipment
   projection must return the new statuses and receipt summary.
@@ -88,4 +96,4 @@ This feature builds on the existing shipment, order-item, event writer and
 idempotency contracts. It does not wait for production planning changes. Final
 end-to-end verification still depends on shared sessions, order persistence,
 production output, and the combined application being mounted on `integration`.
-No real customer data or uploaded evidence is stored by this iteration.
+The test workflow uses synthetic attachment files and disposable order data.

@@ -87,10 +87,19 @@ td input { width: 100%; max-width: 125px; min-width: 54px; }
 .receipt { background: #f0f6ef; }
 .receipt-notes { white-space: pre-wrap; color: var(--muted); margin-top: 12px; }
 .receipt tfoot th, .receipt tfoot td { border-top: 2px solid var(--line); font-weight: 750; }
+.delivery-evidence { min-width: 0; margin: 16px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; }
+.delivery-evidence legend { padding: 0 5px; color: var(--ink); font-weight: 700; }
+.delivery-evidence small { color: var(--muted); font-weight: 400; }
+.delivery-evidence-field { display: flex; align-items: end; gap: 8px; margin-top: 8px; }
+.delivery-evidence-field label { flex: 1; min-width: 0; }
+.delivery-evidence-field input { display: block; width: 100%; margin-top: 4px; }
+.delivery-evidence-field .button { flex-shrink: 0; }
+.receipt-evidence { display: flex; flex-wrap: wrap; gap: 8px 20px; list-style: none; padding: 0; margin: 12px 0 0; }
+.receipt-evidence a { color: var(--ink); font-weight: 700; text-underline-offset: 3px; }
 .blank { padding: 24px; }
 
 @media (max-width: 730px) {
-  .workspace { grid-template-columns: 1fr; }
+  .workspace { grid-template-columns: minmax(0, 1fr); }
   .quantities { display: flex; flex-wrap: wrap; gap: 8px; }
   .quantities > div { flex: 1 1 120px; }
 }
@@ -99,4 +108,9 @@ td input { width: 100%; max-width: 125px; min-width: 54px; }
   .page-heading, .section-heading { align-items: flex-start; flex-wrap: wrap; }
   .topbar-inner { gap: 12px; }
   .load-list button { padding-inline: 7px; }
+  .delivery table { table-layout: fixed; }
+  .delivery th, .delivery td { padding-inline: 3px; overflow-wrap: anywhere; }
+  .delivery td input { min-width: 0; padding-inline: 5px; }
+  .delivery-evidence-field { display: block; }
+  .delivery-evidence-field .button { padding-inline: 0; }
 }

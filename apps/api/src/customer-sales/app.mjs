@@ -3,7 +3,7 @@ import { createCustomerSalesRoutes } from './routes.mjs';
 import { createOrderHandler } from '../orders/http.mjs';
 import { createDispatchApi } from '../dispatch/gateway.mjs';
 
-const tables = ['customers','products','users','auth_sessions','orders','order_items','order_events','production_batches','production_output','shipments','shipment_items','idempotency_requests','shipment_delivery_receipts','shipment_delivery_items'];
+const tables = ['customers','products','users','auth_sessions','orders','order_items','order_events','production_batches','production_output','shipments','shipment_items','idempotency_requests','shipment_delivery_receipts','shipment_delivery_items','shipment_delivery_evidence'];
 const defaultWebRoot = new URL('../../../web/dist/', import.meta.url);
 const json = (body,status=200) => Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const unavailable = () => json({error:{code:'NOT_FOUND',message:'This route is unavailable.'}},404);

@@ -34,7 +34,7 @@ export async function createDemoFixture(connectionString) {
         visibility text NOT NULL, details jsonb NOT NULL
       );
     `);
-    for (const file of ['030_dispatch.sql', '040_idempotency.sql', '050_delivery_receipts.sql']) {
+    for (const file of ['030_dispatch.sql', '040_idempotency.sql', '050_delivery_receipts.sql', '060_delivery_evidence.sql']) {
       await pool.query(await readFile(new URL(`../../db/migrations/${file}`, import.meta.url), 'utf8'));
     }
     await pool.query("INSERT INTO orders VALUES ($1, 'confirmed', 'ORD-0100', 'Northline Furniture', $2)", [orderId, customerId]);
